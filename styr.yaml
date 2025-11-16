@@ -1,0 +1,6 @@
+mode: "development"
+
+postgres:
+  listen: "localhost:5433"
+  destination: "postgresql://testuser:testpass@localhost:5432/testdb?sslmode=disable"
+

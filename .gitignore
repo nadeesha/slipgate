@@ -1,0 +1,38 @@
+# Binaries
+styr-proxy
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Go workspace file
+go.work
+
+# Test artifacts
+styr.test.yaml
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment files
+.env
+.env.local
+
+# Docker volumes
+*.db
+data/
+
+# Temporary files
+tmp/
+temp/
+
