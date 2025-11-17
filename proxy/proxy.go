@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/fandango/styr-core/logger"
+	"github.com/fandango/styr-core/policy"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
 
@@ -123,7 +125,7 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	}
 }
 
-// proxyClientToBackend forwards messages from client to backend with query logging
+// proxyClientToBackend forwards messages from client to backend
 func (s *Server) proxyClientToBackend(ctx context.Context, clientConn, backendConn net.Conn) error {
 	buf := make([]byte, 8192)
 	for {
@@ -136,6 +138,10 @@ func (s *Server) proxyClientToBackend(ctx context.Context, clientConn, backendCo
 		n, err := clientConn.Read(buf)
 		if err != nil {
 			return err
+		}
+
+		if !s.checkPolicy(buf[:n], clientConn) {
+			continue
 		}
 
 		s.tryLogQuery(buf[:n])
@@ -165,6 +171,51 @@ func (s *Server) proxyBackendToClient(ctx context.Context, backendConn, clientCo
 			return err
 		}
 	}
+}
+
+// checkPolicy evaluates policy for queries and returns true if allowed
+func (s *Server) checkPolicy(data []byte, clientConn net.Conn) bool {
+	if len(data) < 5 || data[0] != 'Q' {
+		return true
+	}
+
+	query := string(data[5:])
+	if idx := strings.IndexByte(query, 0); idx >= 0 {
+		query = query[:idx]
+	}
+
+	result, err := pg_query.Parse(query)
+	if err != nil {
+		return true
+	}
+
+	if len(result.Stmts) > 0 {
+		stmt := result.Stmts[0].Stmt
+
+		queryCtx := &policy.QueryContext{
+			Query:         query,
+			StatementType: getStatementType(stmt),
+			Tables:        extractTables(stmt),
+			Columns:       extractColumns(stmt),
+			Statement:     stmt,
+			User: &policy.UserContext{
+				Username: "",
+				RoleName: "",
+			},
+		}
+
+		if !policy.Evaluate(queryCtx) {
+			errMsg := fmt.Sprintf("Policy denied access to query on table(s): %s",
+				strings.Join(queryCtx.Tables, ", "))
+			if err := sendPostgresError(clientConn, errMsg); err != nil {
+				s.logger.Error("Failed to send policy error to client", err)
+			}
+			s.logger.Warn(fmt.Sprintf("Policy denied query: %s", query))
+			return false
+		}
+	}
+
+	return true
 }
 
 // tryLogQuery attempts to parse and log queries from the data stream
@@ -275,6 +326,74 @@ func extractTables(stmt *pg_query.Node) []string {
 	}
 
 	return tables
+}
+
+// extractColumns extracts column names from a SELECT statement
+func extractColumns(stmt *pg_query.Node) []string {
+	columns := []string{}
+
+	selectStmt := stmt.GetSelectStmt()
+	if selectStmt == nil {
+		return columns
+	}
+
+	for _, target := range selectStmt.TargetList {
+		resTarget := target.GetResTarget()
+		if resTarget == nil {
+			continue
+		}
+
+		if resTarget.Name != "" {
+			columns = append(columns, resTarget.Name)
+			continue
+		}
+
+		if resTarget.Val == nil {
+			continue
+		}
+
+		if columnRef := resTarget.Val.GetColumnRef(); columnRef != nil {
+			var columnName string
+			for _, field := range columnRef.Fields {
+				if strNode := field.GetString_(); strNode != nil {
+					if strNode.Sval == "*" {
+						columns = append(columns, "*")
+						columnName = ""
+						break
+					} else {
+						columnName = strNode.Sval
+					}
+				}
+				if aStar := field.GetAStar(); aStar != nil {
+					columns = append(columns, "*")
+					columnName = ""
+					break
+				}
+			}
+			if columnName != "" {
+				columns = append(columns, columnName)
+			}
+		}
+	}
+
+	return columns
+}
+
+// sendPostgresError sends a PostgreSQL protocol error message to the client
+func sendPostgresError(conn net.Conn, message string) error {
+	severity := "ERROR"
+	sqlstate := "42501"
+
+	messageContent := fmt.Sprintf("S%s\x00C%s\x00M%s\x00\x00", severity, sqlstate, message)
+	messageLength := len(messageContent) + 4
+
+	response := make([]byte, 1+4+len(messageContent))
+	response[0] = 'E'
+	binary.BigEndian.PutUint32(response[1:5], uint32(messageLength))
+	copy(response[5:], messageContent)
+
+	_, err := conn.Write(response)
+	return err
 }
 
 // Shutdown gracefully stops the server
