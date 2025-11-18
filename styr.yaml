@@ -2,4 +2,4 @@ mode: "development"
 
 postgres:
   listen: "localhost:5433"
-  destination: "postgresql://testuser:testpass@localhost:5432/testdb?sslmode=disable"
+  destination: "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"

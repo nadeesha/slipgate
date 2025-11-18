@@ -22,5 +22,6 @@ type QueryContext struct {
 
 // Evaluate determines whether a query should be allowed based on policy rules
 func Evaluate(ctx *QueryContext) bool {
+	// TODO:
 	return true
 }

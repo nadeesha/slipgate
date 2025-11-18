@@ -1,4 +1,4 @@
-.PHONY: all build test integration-test docker-up docker-down clean
+.PHONY: all build test integration-test docker-up docker-down dev-db-up dev-db-down seed-users dev-db-reset dev-db-logs dev clean
 
 # Go parameters
 GOCMD=go
@@ -41,11 +41,68 @@ docker-down:
 	@echo "Stopping Docker Compose..."
 	docker-compose -f docker-compose.test.yml down -v
 
+dev-db-up:
+	@echo "Starting development database..."
+	docker-compose up -d
+	@echo "Waiting for postgres to be ready..."
+	@sleep 3
+	@echo ""
+	@echo "PostgreSQL is ready!"
+	@echo ""
+	@echo "Checking for existing users..."
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
+		-c "SELECT user_name, role_name FROM styr.styr_users ORDER BY user_name;" 2>/dev/null \
+		&& echo "" && echo "✓ Users found in database" \
+		|| (echo "⚠ No users found (or schema not initialized)" && \
+		    echo "" && \
+		    echo "Next steps:" && \
+		    echo "  1. Initialize schema: ./styr-proxy (Ctrl+C after 'Auth data loaded')" && \
+		    echo "  2. Seed users: make seed-users" && \
+		    echo "  3. Start proxy: ./styr-proxy")
+	@echo ""
+	@echo "Direct connection: postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+	@echo "Via proxy (after seeding): postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+
+dev-db-down:
+	@echo "Stopping development database..."
+	docker-compose down
+
+seed-users:
+	@echo "Seeding database with sample users..."
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
+		-f docker/init-users.sql
+	@echo ""
+	@echo "✓ Users seeded successfully!"
+	@echo ""
+	@echo "Available users:"
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
+		-c "SELECT user_name, role_name FROM styr.styr_users ORDER BY user_name;"
+	@echo ""
+	@echo "All users have password: password123"
+	@echo ""
+	@echo "Connect via proxy: psql \"postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable\""
+
+dev-db-reset:
+	@echo "Resetting development database (removes all data)..."
+	docker-compose down -v
+	@echo "Starting fresh database..."
+	docker-compose up -d
+	@sleep 3
+	@echo "Database reset complete!"
+
+dev-db-logs:
+	docker-compose logs -f postgres
+
+dev: dev-db-up build
+	@echo "Starting Styr proxy..."
+	./$(BINARY_NAME)
+
 clean:
 	$(GOCLEAN)
 	rm -f $(BINARY_NAME)
 	rm -f styr.test.yaml
 	docker-compose -f docker-compose.test.yml down -v 2>/dev/null || true
+	docker-compose down 2>/dev/null || true
 
 deps:
 	$(GOMOD) download
