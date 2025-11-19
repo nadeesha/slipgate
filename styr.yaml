@@ -3,3 +3,17 @@ mode: "development"
 postgres:
   listen: "localhost:5433"
   destination: "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+
+policy:
+  groups:
+    analysts:
+      tables:
+        users:
+          - name: read_user_data
+            action: allow
+            operations: [SELECT]
+            columns: [id, name, email, created_at]
+          - name: block_modifications
+            action: deny
+            operations: [INSERT, UPDATE, DELETE]
+            columns: ['*']

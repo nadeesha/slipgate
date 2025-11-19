@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/fandango/styr-core/auth"
+	"github.com/fandango/styr-core/config"
 	"github.com/fandango/styr-core/logger"
 	"github.com/fandango/styr-core/policy"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
@@ -27,16 +28,17 @@ type Server struct {
 	destinationHost string
 	destinationPort string
 	logger          *logger.Logger
+	policyConfig    *config.PolicyConfig
 }
 
 // connContext holds per-connection state including authenticated user info
 type connContext struct {
 	username string
-	roleName string
+	group    string
 }
 
 // NewServer creates a new proxy server
-func NewServer(listenAddr, destinationURL string, log *logger.Logger) (*Server, error) {
+func NewServer(listenAddr, destinationURL string, log *logger.Logger, policyConfig *config.PolicyConfig) (*Server, error) {
 	u, err := url.Parse(destinationURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination URL: %w", err)
@@ -55,6 +57,7 @@ func NewServer(listenAddr, destinationURL string, log *logger.Logger) (*Server, 
 		destinationPort: port,
 		shutdownChan:    make(chan struct{}),
 		logger:          log,
+		policyConfig:    policyConfig,
 	}, nil
 }
 
@@ -333,7 +336,7 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	// Step 5: Authentication successful - create connection context
 	connCtx := &connContext{
 		username: username,
-		roleName: user.RoleName,
+		group:    user.RoleName,
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Authentication successful - user: %s, role: %s", clientConn.RemoteAddr(), username, user.RoleName))
 
@@ -613,11 +616,11 @@ func (s *Server) checkPolicy(data []byte, clientConn net.Conn, connCtx *connCont
 			Statement:     stmt,
 			User: &policy.UserContext{
 				Username: connCtx.username,
-				RoleName: connCtx.roleName,
+				Group:    connCtx.group,
 			},
 		}
 
-		if !policy.Evaluate(queryCtx) {
+		if !policy.Evaluate(queryCtx, s.policyConfig) {
 			errMsg := fmt.Sprintf("Policy denied access to query on table(s): %s",
 				strings.Join(queryCtx.Tables, ", "))
 			if err := sendPostgresError(clientConn, errMsg); err != nil {
@@ -741,52 +744,86 @@ func extractTables(stmt *pg_query.Node) []string {
 	return tables
 }
 
-// extractColumns extracts column names from a SELECT statement
+// extractColumns extracts column names from a statement (SELECT, INSERT, UPDATE, DELETE)
 func extractColumns(stmt *pg_query.Node) []string {
 	columns := []string{}
 
-	selectStmt := stmt.GetSelectStmt()
-	if selectStmt == nil {
-		return columns
-	}
+	// Handle SELECT statements
+	if selectStmt := stmt.GetSelectStmt(); selectStmt != nil {
+		for _, target := range selectStmt.TargetList {
+			resTarget := target.GetResTarget()
+			if resTarget == nil {
+				continue
+			}
 
-	for _, target := range selectStmt.TargetList {
-		resTarget := target.GetResTarget()
-		if resTarget == nil {
-			continue
-		}
+			if resTarget.Name != "" {
+				columns = append(columns, resTarget.Name)
+				continue
+			}
 
-		if resTarget.Name != "" {
-			columns = append(columns, resTarget.Name)
-			continue
-		}
+			if resTarget.Val == nil {
+				continue
+			}
 
-		if resTarget.Val == nil {
-			continue
-		}
-
-		if columnRef := resTarget.Val.GetColumnRef(); columnRef != nil {
-			var columnName string
-			for _, field := range columnRef.Fields {
-				if strNode := field.GetString_(); strNode != nil {
-					if strNode.Sval == "*" {
+			if columnRef := resTarget.Val.GetColumnRef(); columnRef != nil {
+				var columnName string
+				for _, field := range columnRef.Fields {
+					if strNode := field.GetString_(); strNode != nil {
+						if strNode.Sval == "*" {
+							columns = append(columns, "*")
+							columnName = ""
+							break
+						} else {
+							columnName = strNode.Sval
+						}
+					}
+					if aStar := field.GetAStar(); aStar != nil {
 						columns = append(columns, "*")
 						columnName = ""
 						break
-					} else {
-						columnName = strNode.Sval
 					}
 				}
-				if aStar := field.GetAStar(); aStar != nil {
-					columns = append(columns, "*")
-					columnName = ""
-					break
+				if columnName != "" {
+					columns = append(columns, columnName)
 				}
 			}
-			if columnName != "" {
-				columns = append(columns, columnName)
+		}
+		return columns
+	}
+
+	// Handle INSERT statements
+	if insertStmt := stmt.GetInsertStmt(); insertStmt != nil {
+		if insertStmt.Cols != nil {
+			for _, col := range insertStmt.Cols {
+				if resTarget := col.GetResTarget(); resTarget != nil {
+					if resTarget.Name != "" {
+						columns = append(columns, resTarget.Name)
+					}
+				}
 			}
 		}
+		// If no columns specified, it affects all columns
+		if len(columns) == 0 {
+			columns = []string{"*"}
+		}
+		return columns
+	}
+
+	// Handle UPDATE statements
+	if updateStmt := stmt.GetUpdateStmt(); updateStmt != nil {
+		for _, target := range updateStmt.TargetList {
+			if resTarget := target.GetResTarget(); resTarget != nil {
+				if resTarget.Name != "" {
+					columns = append(columns, resTarget.Name)
+				}
+			}
+		}
+		return columns
+	}
+
+	// Handle DELETE statements - affects entire row
+	if deleteStmt := stmt.GetDeleteStmt(); deleteStmt != nil {
+		return []string{"*"}
 	}
 
 	return columns

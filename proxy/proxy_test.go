@@ -34,9 +34,24 @@ func TestExtractColumns(t *testing.T) {
 			expectedCols: []string{"id", "name"},
 		},
 		{
-			name:         "Non-SELECT statement",
+			name:         "INSERT with specific columns",
 			query:        "INSERT INTO users (name) VALUES ('test')",
-			expectedCols: []string{},
+			expectedCols: []string{"name"},
+		},
+		{
+			name:         "INSERT without columns",
+			query:        "INSERT INTO users VALUES (1, 'test')",
+			expectedCols: []string{"*"},
+		},
+		{
+			name:         "UPDATE statement",
+			query:        "UPDATE users SET name = 'updated', email = 'new@email.com' WHERE id = 1",
+			expectedCols: []string{"name", "email"},
+		},
+		{
+			name:         "DELETE statement",
+			query:        "DELETE FROM users WHERE id = 1",
+			expectedCols: []string{"*"},
 		},
 	}
 

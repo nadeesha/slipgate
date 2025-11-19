@@ -68,7 +68,7 @@ postgres:
 
 	log := logger.New(logger.ModeProd)
 
-	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log)
+	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, &cfg.Policy)
 	if err != nil {
 		t.Fatalf("Failed to create proxy server: %v", err)
 	}

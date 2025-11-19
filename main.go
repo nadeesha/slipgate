@@ -61,7 +61,7 @@ func run() error {
 	}
 	log.Info("Auth data loaded successfully")
 
-	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log)
+	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, &cfg.Policy)
 	if err != nil {
 		return fmt.Errorf("failed to create server: %w", err)
 	}

@@ -13,26 +13,17 @@ The RBAC system operates on the **principle of least privilege**: users and grou
 1. **Deny by Default**: Any permission not explicitly granted is denied
 2. **Explicit Grants**: All permissions must be explicitly defined
 3. **Granular Control**: Permissions can be restricted to specific operations and columns
-4. **Hierarchical Overrides**: More specific rules override general ones
 
 ## YAML Structure
 
 ### Root Level
 
 ```yaml
-global:
-  tables:
-    <table_name>:
-      - <policy>
-
 groups:
   <group_name>:
-    extends: <parent_group>  # Optional
     tables:
       <table_name>:
         - <policy>
-    default:
-      - <policy>
 ```
 
 ### Policy Object
@@ -40,7 +31,7 @@ groups:
 Each policy is defined with the following structure:
 
 ```yaml
-- name: <optional_policy_name>      # Optional: Human-readable identifier
+- name: <policy_name>                # Required: Human-readable identifier
   action: <allow|deny>               # Required: Permission action
   operations: [<operation>, ...]     # Required: Database operations
   columns: [<column>, ...]           # Required: Column names or wildcards
@@ -50,7 +41,7 @@ Each policy is defined with the following structure:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | No | Human-readable policy name for documentation and debugging |
+| `name` | string | Yes | Human-readable policy name for documentation and debugging |
 | `action` | enum | Yes | Either `allow` or `deny` |
 | `operations` | array | Yes | List of SQL operations: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, or `*` |
 | `columns` | array | Yes | List of column names or `*` for all columns |
@@ -59,18 +50,8 @@ Each policy is defined with the following structure:
 
 - `*` in operations: Applies to all SQL operations
 - `*` in columns: Applies to all columns in the table
-- `*` in table names: Applies to all tables (only in `global` and group-level rules)
 
 ## Policy Evaluation
-
-### Evaluation Order
-
-Policies are evaluated in the following order:
-
-1. **Global Policies**: Applied to all groups unless overridden
-2. **Parent Group Policies**: If `extends` is used, parent policies are inherited
-3. **Group-Specific Policies**: Policies defined directly in the group
-4. **Default Policies**: Applied to tables not explicitly mentioned
 
 ### Resolution Rules
 
@@ -86,18 +67,12 @@ When multiple policies apply to the same resource:
 ```
 For a given (group, table, operation, column) request:
 
-1. Check global deny policies
-   → If matched: DENY
+1. Lookup the group's policies for the specified table
+   → If table not defined in group: DENY (no policies exist)
 
-2. Collect all applicable policies:
-   - Global allow policies
-   - Parent group policies (if extends)
-   - Group-specific policies
-   - Default policies (if table not explicitly defined)
+2. Filter policies by operation
 
-3. Filter policies by table and operation
-
-4. For each column in the request:
+3. For each column in the request:
    a. Check for explicit DENY on that column
       → If matched: DENY column
    
@@ -112,7 +87,7 @@ For a given (group, table, operation, column) request:
    
    e. No match found: DENY column (default deny)
 
-5. If ALL columns are allowed: GRANT operation
+4. If ALL columns are allowed: GRANT operation
    If ANY column is denied: DENY operation
 ```
 
@@ -171,81 +146,7 @@ groups:
 - `SELECT full_card_number FROM payment_info` → ❌ DENIED (explicit deny)
 - `INSERT INTO payment_info VALUES (...)` → ❌ DENIED
 
-### Example 3: Inheritance
-
-```yaml
-groups:
-  analysts:
-    tables:
-      users:
-        - name: read_basic_info
-          action: allow
-          operations: [SELECT]
-          columns: [id, name, email]
-    default:
-      - name: deny_all
-        action: deny
-        operations: ['*']
-        columns: ['*']
-
-  senior_analysts:
-    extends: analysts
-    tables:
-      users:
-        - name: read_additional_fields
-          action: allow
-          operations: [SELECT]
-          columns: [phone, address, salary]
-      financial_reports:
-        - name: read_reports
-          action: allow
-          operations: [SELECT]
-          columns: ['*']
-```
-
-**Effect**: `senior_analysts` inherits all `analysts` permissions and adds more.
-
-**Query Results for senior_analysts**:
-- `SELECT id, name FROM users` → ✅ ALLOWED (inherited)
-- `SELECT salary FROM users` → ✅ ALLOWED (additional permission)
-- `SELECT * FROM financial_reports` → ✅ ALLOWED (new table access)
-- `INSERT INTO users VALUES (...)` → ❌ DENIED (not granted)
-
-### Example 4: Global Policies
-
-```yaml
-global:
-  tables:
-    secrets:
-      - name: block_all_access
-        action: deny
-        operations: ['*']
-        columns: ['*']
-    audit_logs:
-      - name: prevent_modifications
-        action: deny
-        operations: [INSERT, UPDATE, DELETE]
-        columns: ['*']
-
-groups:
-  admins:
-    tables:
-      '*':
-        - name: admin_full_access
-          action: allow
-          operations: ['*']
-          columns: ['*']
-```
-
-**Effect**: Even admins with full access cannot access the `secrets` table due to global deny.
-
-**Query Results for admins**:
-- `SELECT * FROM users` → ✅ ALLOWED
-- `DELETE FROM orders` → ✅ ALLOWED
-- `SELECT * FROM secrets` → ❌ DENIED (global policy overrides)
-- `INSERT INTO audit_logs VALUES (...)` → ❌ DENIED (global policy)
-
-### Example 5: Mixed Allow/Deny on Same Operation
+### Example 3: Mixed Allow/Deny on Same Operation
 
 ```yaml
 groups:
@@ -269,6 +170,270 @@ groups:
 - `SELECT * FROM users` → ❌ DENIED (includes ssn, credit_card, password_hash)
 - `SELECT ssn FROM users` → ❌ DENIED (explicit deny overrides wildcard allow)
 
+## Complete Example with Sample Schema
+
+This section provides a complete example with a sample database schema and common role configurations.
+
+### Sample Database Schema
+
+```sql
+-- users table
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  username VARCHAR(100) NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  full_name VARCHAR(255),
+  phone VARCHAR(20),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- orders table
+CREATE TABLE orders (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id),
+  total_amount DECIMAL(10, 2),
+  status VARCHAR(50),
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- payments table
+CREATE TABLE payments (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER REFERENCES orders(id),
+  amount DECIMAL(10, 2),
+  payment_method VARCHAR(50),
+  card_last_four VARCHAR(4),
+  full_card_number VARCHAR(19),
+  cvv VARCHAR(4),
+  transaction_id VARCHAR(255),
+  status VARCHAR(50),
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- audit_logs table
+CREATE TABLE audit_logs (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER,
+  action VARCHAR(100),
+  table_name VARCHAR(100),
+  record_id INTEGER,
+  changes JSONB,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+### Common Role Examples
+
+#### Role: read_all
+
+Read-only access to all tables and columns.
+
+```yaml
+groups:
+  read_all:
+    tables:
+      users:
+        - name: read_users
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+      orders:
+        - name: read_orders
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+      payments:
+        - name: read_payments
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+      audit_logs:
+        - name: read_audit_logs
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+```
+
+**Query Results for read_all**:
+- `SELECT * FROM users` → ✅ ALLOWED
+- `SELECT * FROM payments` → ✅ ALLOWED
+- `INSERT INTO users VALUES (...)` → ❌ DENIED (not granted)
+- `UPDATE orders SET status = 'shipped'` → ❌ DENIED (not granted)
+
+#### Role: read_write_all
+
+Full CRUD access to all tables.
+
+```yaml
+groups:
+  read_write_all:
+    tables:
+      users:
+        - name: full_access_users
+          action: allow
+          operations: ['*']
+          columns: ['*']
+      orders:
+        - name: full_access_orders
+          action: allow
+          operations: ['*']
+          columns: ['*']
+      payments:
+        - name: full_access_payments
+          action: allow
+          operations: ['*']
+          columns: ['*']
+      audit_logs:
+        - name: full_access_audit_logs
+          action: allow
+          operations: ['*']
+          columns: ['*']
+```
+
+**Query Results for read_write_all**:
+- `SELECT * FROM users` → ✅ ALLOWED
+- `INSERT INTO orders VALUES (...)` → ✅ ALLOWED
+- `UPDATE payments SET status = 'completed'` → ✅ ALLOWED
+- `DELETE FROM audit_logs WHERE id = 1` → ✅ ALLOWED
+
+#### Role: rev_ops_team
+
+Revenue operations team with specific access patterns:
+- Read orders and payments (excluding sensitive payment details)
+- Limited user information (no passwords or sensitive data)
+- Full access to audit logs
+- No write access to any table
+
+```yaml
+groups:
+  rev_ops_team:
+    tables:
+      users:
+        - name: read_user_basics
+          action: allow
+          operations: [SELECT]
+          columns: [id, username, email, full_name, created_at]
+      orders:
+        - name: read_all_orders
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+      payments:
+        - name: read_safe_payment_info
+          action: allow
+          operations: [SELECT]
+          columns: [id, order_id, amount, payment_method, card_last_four, transaction_id, status, created_at]
+        - name: block_sensitive_payment_data
+          action: deny
+          operations: [SELECT]
+          columns: [full_card_number, cvv]
+      audit_logs:
+        - name: read_all_audit_logs
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+```
+
+**Query Results for rev_ops_team**:
+- `SELECT id, email FROM users` → ✅ ALLOWED
+- `SELECT password_hash FROM users` → ❌ DENIED (not in allow list)
+- `SELECT * FROM orders` → ✅ ALLOWED
+- `SELECT amount, card_last_four FROM payments` → ✅ ALLOWED
+- `SELECT full_card_number FROM payments` → ❌ DENIED (explicit deny)
+- `SELECT * FROM audit_logs` → ✅ ALLOWED
+- `UPDATE orders SET status = 'shipped'` → ❌ DENIED (no write access)
+
+#### Role: customer_support
+
+Customer support team with user management capabilities but limited financial access:
+- Read and update user information (except passwords)
+- Read orders
+- No access to payment details
+- Read audit logs
+
+```yaml
+groups:
+  customer_support:
+    tables:
+      users:
+        - name: manage_user_info
+          action: allow
+          operations: [SELECT, UPDATE]
+          columns: [id, username, email, full_name, phone, created_at, updated_at]
+        - name: block_password_access
+          action: deny
+          operations: ['*']
+          columns: [password_hash]
+      orders:
+        - name: read_orders
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+        - name: update_order_status
+          action: allow
+          operations: [UPDATE]
+          columns: [status, updated_at]
+      audit_logs:
+        - name: read_audit_logs
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+```
+
+**Query Results for customer_support**:
+- `SELECT * FROM users` → ❌ DENIED (includes password_hash which is denied)
+- `SELECT id, email, full_name FROM users` → ✅ ALLOWED
+- `UPDATE users SET email = 'new@example.com' WHERE id = 1` → ✅ ALLOWED
+- `UPDATE users SET password_hash = 'xyz' WHERE id = 1` → ❌ DENIED (explicit deny)
+- `SELECT * FROM orders` → ✅ ALLOWED
+- `UPDATE orders SET status = 'cancelled' WHERE id = 100` → ✅ ALLOWED
+- `DELETE FROM orders WHERE id = 100` → ❌ DENIED (not granted)
+- `SELECT * FROM payments` → ❌ DENIED (table not defined, deny by default)
+
+#### Role: analytics_read_only
+
+Analytics team with read access to non-sensitive data:
+- Read users (excluding password)
+- Read all orders
+- Read payment amounts and methods (no card details)
+- Read audit logs
+
+```yaml
+groups:
+  analytics_read_only:
+    tables:
+      users:
+        - name: read_user_data
+          action: allow
+          operations: [SELECT]
+          columns: [id, username, email, full_name, created_at, updated_at]
+      orders:
+        - name: read_orders
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+      payments:
+        - name: read_payment_analytics
+          action: allow
+          operations: [SELECT]
+          columns: [id, order_id, amount, payment_method, status, created_at]
+      audit_logs:
+        - name: read_audit_logs
+          action: allow
+          operations: [SELECT]
+          columns: ['*']
+```
+
+**Query Results for analytics_read_only**:
+- `SELECT COUNT(*) FROM users` → ✅ ALLOWED
+- `SELECT AVG(total_amount) FROM orders` → ✅ ALLOWED
+- `SELECT amount, payment_method FROM payments` → ✅ ALLOWED
+- `SELECT card_last_four FROM payments` → ❌ DENIED (not in allow list)
+- `INSERT INTO users VALUES (...)` → ❌ DENIED (not granted)
+
 ## Schema Validation
 
 Use this JSON Schema to validate YAML configurations:
@@ -278,27 +443,12 @@ Use this JSON Schema to validate YAML configurations:
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
-    "global": {
-      "type": "object",
-      "properties": {
-        "tables": {
-          "type": "object",
-          "patternProperties": {
-            ".*": {
-              "type": "array",
-              "items": { "$ref": "#/definitions/policy" }
-            }
-          }
-        }
-      }
-    },
     "groups": {
       "type": "object",
       "patternProperties": {
         ".*": {
           "type": "object",
           "properties": {
-            "extends": { "type": "string" },
             "tables": {
               "type": "object",
               "patternProperties": {
@@ -307,20 +457,18 @@ Use this JSON Schema to validate YAML configurations:
                   "items": { "$ref": "#/definitions/policy" }
                 }
               }
-            },
-            "default": {
-              "type": "array",
-              "items": { "$ref": "#/definitions/policy" }
             }
-          }
+          },
+          "required": ["tables"]
         }
       }
     }
   },
+  "required": ["groups"],
   "definitions": {
     "policy": {
       "type": "object",
-      "required": ["action", "operations", "columns"],
+      "required": ["name", "action", "operations", "columns"],
       "properties": {
         "name": { "type": "string" },
         "action": { "enum": ["allow", "deny"] },

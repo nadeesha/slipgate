@@ -3,9 +3,9 @@
 
 -- Roles
 INSERT INTO styr.styr_roles (role_name, config) VALUES
-    ('admin', '{"permissions": ["read", "write", "delete", "admin"]}'),
-    ('developer', '{"permissions": ["read", "write"]}'),
-    ('readonly', '{"permissions": ["read"]}')
+    ('admin', ''),
+    ('developer', ''),
+    ('readonly', '')
 ON CONFLICT (role_name) DO NOTHING;
 
 -- Users (password: password123)
