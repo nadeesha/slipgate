@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -12,6 +13,9 @@ type Config struct {
 	Postgres PostgresConfig `yaml:"postgres"`
 	Mode     string         `yaml:"mode"`
 	Policy   PolicyConfig   `yaml:"policy"`
+	Users    []UserConfig   `yaml:"users"`
+	userMap  map[string]*UserConfig
+	mu       sync.RWMutex
 }
 
 // PostgresConfig holds postgres proxy configuration
@@ -38,6 +42,13 @@ type Policy struct {
 	Columns    []string `yaml:"columns"`
 }
 
+// UserConfig represents a user's authentication and authorization information
+type UserConfig struct {
+	Username       string `yaml:"username"`
+	PasswordBcrypt string `yaml:"password_bcrypt"`
+	Role           string `yaml:"role"`
+}
+
 // Load reads and parses the configuration file
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
@@ -61,5 +72,28 @@ func Load(path string) (*Config, error) {
 		cfg.Mode = "development"
 	}
 
+	// Build user map for fast lookups
+	cfg.userMap = make(map[string]*UserConfig)
+	for i := range cfg.Users {
+		cfg.userMap[cfg.Users[i].Username] = &cfg.Users[i]
+	}
+
 	return &cfg, nil
+}
+
+// GetUser retrieves a user by username
+func (c *Config) GetUser(username string) (*UserConfig, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	user, ok := c.userMap[username]
+	return user, ok
+}
+
+// GetAllUsers returns all configured users
+func (c *Config) GetAllUsers() []UserConfig {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	users := make([]UserConfig, len(c.Users))
+	copy(users, c.Users)
+	return users
 }

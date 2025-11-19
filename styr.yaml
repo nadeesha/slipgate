@@ -17,3 +17,14 @@ policy:
             action: deny
             operations: [INSERT, UPDATE, DELETE]
             columns: ['*']
+
+users:
+  - username: alice
+    password_bcrypt: $2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu
+    role: analyst
+  - username: bob
+    password_bcrypt: $2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu
+    role: developer
+  - username: charlie
+    password_bcrypt: $2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu
+    role: readonly

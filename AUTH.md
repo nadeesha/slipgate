@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Styr proxy implements a custom authentication layer that validates client credentials against an internal user database before establishing connections to the PostgreSQL backend.
+The Styr proxy implements a custom authentication layer that validates client credentials against users defined in the YAML configuration file before establishing connections to the PostgreSQL backend.
 
 ## How It Works
 
@@ -11,16 +11,16 @@ The Styr proxy implements a custom authentication layer that validates client cr
 1. **Client Connection**: Client connects to the proxy with their credentials
 2. **Startup Message**: Proxy reads the PostgreSQL startup message and extracts the username
 3. **Password Request**: Proxy sends an `AuthenticationCleartextPassword` request to the client
-4. **Password Validation**: Client sends their password, which the proxy validates against bcrypt hashes stored in `styr.styr_users` table
+4. **Password Validation**: Client sends their password, which the proxy validates against bcrypt hashes defined in `styr.yaml`
 5. **Backend Connection**: If valid, proxy connects to the backend using service account credentials
 6. **Session Establishment**: Proxy forwards backend ready messages to client and enters normal proxy mode
 
 ### User Storage
 
-Users are stored in the `styr.styr_users` table with:
-- `user_name`: The username
-- `password_hash`: bcrypt-hashed password
-- `role_name`: The role assigned to the user (used for policy evaluation)
+Users are defined in the `styr.yaml` configuration file with:
+- `username`: The username
+- `password_bcrypt`: bcrypt-hashed password
+- `role`: The role assigned to the user (used for policy evaluation in the `policy.groups` section)
 
 ### Password Hashing
 
@@ -35,8 +35,8 @@ hash, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.DefaultCost)
 ### Startup Behavior
 
 On proxy startup (in `main.go`):
-1. Database migrations run to create `styr.styr_roles` and `styr.styr_users` tables
-2. All users and roles are loaded into memory via `auth.Load()`
+1. Configuration file (`styr.yaml`) is loaded with all users and their credentials
+2. Users are stored in memory for fast lookup during authentication
 3. Proxy starts listening for connections
 
 ### Connection Authentication
@@ -73,21 +73,35 @@ make integration-test
 
 This will:
 1. Start PostgreSQL in Docker
-2. Run migrations
-3. Create test users (alice, bob)
-4. Test valid authentication
-5. Test invalid password rejection
-6. Test non-existent user rejection
+2. Create test users (alice, bob) in the test config
+3. Test valid authentication
+4. Test invalid password rejection
+5. Test non-existent user rejection
 
 ## Configuration
 
-Backend connection is configured in `styr.yaml`:
+Backend connection and users are configured in `styr.yaml`:
 
 ```yaml
 postgres:
   listen: "localhost:5433"  # Proxy listen address
   destination: "postgresql://serviceuser:servicepass@localhost:5432/mydb?sslmode=disable"
+
+users:
+  - username: alice
+    password_bcrypt: "$2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu"
+    role: analyst
+  - username: bob
+    password_bcrypt: "$2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu"
+    role: developer
 ```
 
-The `destination` URL contains the service account credentials that the proxy uses to connect to the backend.
+The `destination` URL contains the service account credentials that the proxy uses to connect to the backend. User credentials are defined in the `users` section and loaded at startup.
+
+### Important Notes
+
+- The destination PostgreSQL database is **read-only** from Styr's perspective
+- Styr does not create any schemas or tables in the destination database
+- All user management is done through the YAML configuration file
+- Changes to users require a proxy restart to take effect
 

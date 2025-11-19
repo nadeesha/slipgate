@@ -9,12 +9,9 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
-	"golang.org/x/crypto/bcrypt"
 
-	"github.com/fandango/styr-core/auth"
 	"github.com/fandango/styr-core/config"
 	"github.com/fandango/styr-core/logger"
-	"github.com/fandango/styr-core/migrations"
 	"github.com/fandango/styr-core/proxy"
 )
 
@@ -26,35 +23,18 @@ func TestProxyIntegration(t *testing.T) {
 		t.Fatalf("Postgres not ready: %v (Did you run 'make integration-test'?)", err)
 	}
 
-	t.Log("Running database migrations...")
-	migrationRunner, err := migrations.NewRunner(backendConnStr)
-	if err != nil {
-		t.Fatalf("Failed to create migration runner: %v", err)
-	}
-	defer migrationRunner.Close()
-
-	migrationRunner.Register(migrations.NewInitialSchema())
-	if err := migrationRunner.Run(); err != nil {
-		t.Fatalf("Failed to run migrations: %v", err)
-	}
-	t.Log("Migrations completed successfully")
-
-	t.Log("Setting up test users...")
-	if err := setupTestUsers(backendConnStr); err != nil {
-		t.Fatalf("Failed to setup test users: %v", err)
-	}
-
-	t.Log("Loading roles and users into memory...")
-	if err := auth.Load(backendConnStr); err != nil {
-		t.Fatalf("Failed to load auth data: %v", err)
-	}
-	t.Log("Auth data loaded successfully")
-
 	testConfig := "styr.test.yaml"
 	configContent := `mode: "production"
 postgres:
   listen: "localhost:5433"
   destination: "postgresql://testuser:testpass@localhost:5432/testdb?sslmode=disable"
+users:
+  - username: alice
+    password_bcrypt: "$2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu"
+    role: test_role
+  - username: bob
+    password_bcrypt: "$2a$10$KKpQSP..gWIJbR1/nJ07u.szntLGHpkq3LZEPzQB1Ijm7itDaQEuu"
+    role: test_role
 `
 	if err := os.WriteFile(testConfig, []byte(configContent), 0644); err != nil {
 		t.Fatalf("Failed to write test config: %v", err)
@@ -68,7 +48,7 @@ postgres:
 
 	log := logger.New(logger.ModeProd)
 
-	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, &cfg.Policy)
+	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, cfg)
 	if err != nil {
 		t.Fatalf("Failed to create proxy server: %v", err)
 	}
@@ -148,48 +128,6 @@ postgres:
 	}
 
 	t.Log("Integration test passed!")
-}
-
-// setupTestUsers creates test users and roles in the database
-func setupTestUsers(connStr string) error {
-	db, err := sql.Open("postgres", connStr)
-	if err != nil {
-		return fmt.Errorf("failed to open database: %w", err)
-	}
-	defer db.Close()
-
-	// Create test role
-	_, err = db.Exec("INSERT INTO styr.styr_roles (role_name, config) VALUES ($1, $2) ON CONFLICT (role_name) DO NOTHING",
-		"test_role", `{"permissions": ["read", "write"]}`)
-	if err != nil {
-		return fmt.Errorf("failed to insert test role: %w", err)
-	}
-
-	// Hash password for test user
-	aliceHash, err := bcrypt.GenerateFromPassword([]byte("alicepass"), bcrypt.DefaultCost)
-	if err != nil {
-		return fmt.Errorf("failed to hash alice password: %w", err)
-	}
-
-	bobHash, err := bcrypt.GenerateFromPassword([]byte("bobpass"), bcrypt.DefaultCost)
-	if err != nil {
-		return fmt.Errorf("failed to hash bob password: %w", err)
-	}
-
-	// Insert test users
-	_, err = db.Exec("INSERT INTO styr.styr_users (user_name, password_hash, role_name) VALUES ($1, $2, $3) ON CONFLICT (user_name) DO UPDATE SET password_hash = $2, role_name = $3",
-		"alice", string(aliceHash), "test_role")
-	if err != nil {
-		return fmt.Errorf("failed to insert alice: %w", err)
-	}
-
-	_, err = db.Exec("INSERT INTO styr.styr_users (user_name, password_hash, role_name) VALUES ($1, $2, $3) ON CONFLICT (user_name) DO UPDATE SET password_hash = $2, role_name = $3",
-		"bob", string(bobHash), "test_role")
-	if err != nil {
-		return fmt.Errorf("failed to insert bob: %w", err)
-	}
-
-	return nil
 }
 
 // waitForPostgres waits for postgres to be ready

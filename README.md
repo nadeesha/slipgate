@@ -4,7 +4,7 @@ A protocol-aware PostgreSQL proxy written in Go that intercepts, parses, and for
 
 ## Features
 
-- **Custom Authentication**: Validate client credentials against internal user database with bcrypt password hashing
+- **Custom Authentication**: Validate client credentials defined in YAML config with bcrypt password hashing
 - **Policy-Based Authorization**: Evaluate queries before execution based on configurable policies
 - **Query Logging**: Log all queries with fingerprinting for analysis
 - **Protocol-Aware**: Full PostgreSQL wire protocol support for transparent proxying
@@ -33,30 +33,25 @@ go mod download
 make build
 ```
 
-### Quick Start with Sample Users
+### Quick Start
 
 The easiest way to get started:
 
 ```bash
-# 1. Start PostgreSQL
+# 1. Start PostgreSQL (backend database)
 make dev-db-up
 
-# 2. Build and initialize schema
+# 2. Build the proxy
 make build
-./styr-proxy
-# Wait for "Auth data loaded successfully", then Ctrl+C
 
-# 3. Seed sample users
-make seed-users
-
-# 4. Start proxy
+# 3. Start proxy (users are pre-configured in styr.yaml)
 ./styr-proxy
 ```
 
-Now connect with one of the sample users:
-- **alice** / password123 (admin)
-- **bob** / password123 (developer)  
-- **charlie** / password123 (readonly)
+Now connect with one of the sample users defined in `styr.yaml`:
+- **alice** / password123 (analyst role)
+- **bob** / password123 (developer role)  
+- **charlie** / password123 (readonly role)
 
 ```bash
 psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
@@ -64,13 +59,17 @@ psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
 
 See [USERS.md](USERS.md) for complete connection details.
 
-**Note:** `make dev-db-up` will show you whether users already exist, so you know if you need to run `make seed-users`.
-
 ### Manual Setup
 
 If you prefer to set up your own users:
 
-1. Configure `styr.yaml`:
+1. Create a bcrypt hash for your password:
+
+```bash
+go run examples/hash_password.go yourpassword
+```
+
+2. Configure `styr.yaml` with your users and settings:
 
 ```yaml
 mode: "development"  # or "production"
@@ -78,33 +77,26 @@ mode: "development"  # or "production"
 postgres:
   listen: "localhost:5433"  # Proxy listen address
   destination: "postgresql://serviceuser:servicepass@localhost:5432/mydb?sslmode=disable"
+
+users:
+  - username: myuser
+    password_bcrypt: "$2a$10$...your-hash-here..."  # Use hash from step 1
+    role: admin
+
+policy:
+  groups:
+    admin:
+      tables:
+        # Your policy rules here
 ```
 
-2. Start your PostgreSQL database and run the proxy once to create tables:
+3. Start your PostgreSQL database and run the proxy:
 
 ```bash
 ./styr-proxy
 ```
 
-3. Create a bcrypt hash for your password:
-
-```bash
-go run examples/hash_password.go yourpassword
-```
-
-4. Insert a user into the database:
-
-```sql
--- Create a role
-INSERT INTO styr.styr_roles (role_name, config)
-VALUES ('admin', '{"permissions": ["read", "write"]}');
-
--- Create a user (use the hash from step 3)
-INSERT INTO styr.styr_users (user_name, password_hash, role_name)
-VALUES ('myuser', '$2a$10$...your-hash-here...', 'admin');
-```
-
-5. Connect through the proxy:
+4. Connect through the proxy:
 
 ```bash
 psql "postgresql://myuser:yourpassword@localhost:5433/mydb?sslmode=disable"
@@ -115,9 +107,11 @@ psql "postgresql://myuser:yourpassword@localhost:5433/mydb?sslmode=disable"
 Styr implements a custom authentication layer:
 
 1. Clients connect with username/password
-2. Proxy validates against `styr.styr_users` table (bcrypt verification)
+2. Proxy validates against users defined in `styr.yaml` (bcrypt verification)
 3. Valid users: Proxy connects to backend using service account
 4. Invalid users: Connection rejected with PostgreSQL error
+
+The destination database is **read-only** from Styr's perspective - no schemas or tables are created.
 
 See [AUTH.md](AUTH.md) for detailed authentication documentation.
 
@@ -151,22 +145,19 @@ make integration-test
 
 ```
 styr-core/
-├── auth/           # User and role management
-├── config/         # Configuration loading
+├── config/         # Configuration loading and user management
 ├── logger/         # Logging utilities
-├── migrations/     # Database migrations
 ├── policy/         # Query policy evaluation
 ├── proxy/          # PostgreSQL proxy implementation
-├── examples/       # Example scripts and SQL
+├── examples/       # Example scripts
 └── main.go         # Entry point
 ```
 
 ### Adding New Features
 
 1. Wire protocol changes: Modify `proxy/proxy.go`
-2. Authentication: Modify `auth/auth.go`
+2. User management: Update `config/config.go` and `styr.yaml`
 3. Policy rules: Modify `policy/policy.go`
-4. Database schema: Add new migration in `migrations/`
 
 ## License
 

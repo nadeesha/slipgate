@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fandango/styr-core/auth"
 	"github.com/fandango/styr-core/config"
 	"github.com/fandango/styr-core/logger"
 	"github.com/fandango/styr-core/policy"
@@ -28,7 +27,7 @@ type Server struct {
 	destinationHost string
 	destinationPort string
 	logger          *logger.Logger
-	policyConfig    *config.PolicyConfig
+	config          *config.Config
 }
 
 // connContext holds per-connection state including authenticated user info
@@ -38,7 +37,7 @@ type connContext struct {
 }
 
 // NewServer creates a new proxy server
-func NewServer(listenAddr, destinationURL string, log *logger.Logger, policyConfig *config.PolicyConfig) (*Server, error) {
+func NewServer(listenAddr, destinationURL string, log *logger.Logger, cfg *config.Config) (*Server, error) {
 	u, err := url.Parse(destinationURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination URL: %w", err)
@@ -57,7 +56,7 @@ func NewServer(listenAddr, destinationURL string, log *logger.Logger, policyConf
 		destinationPort: port,
 		shutdownChan:    make(chan struct{}),
 		logger:          log,
-		policyConfig:    policyConfig,
+		config:          cfg,
 	}, nil
 }
 
@@ -317,16 +316,16 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 
 	// Step 4: Validate credentials
 	s.logger.Info(fmt.Sprintf("[%s] Looking up user: %s", clientConn.RemoteAddr(), username))
-	user, exists := auth.GetUser(username)
+	user, exists := s.config.GetUser(username)
 	if !exists {
 		s.logger.Warn(fmt.Sprintf("[%s] Authentication failed: user '%s' not found", clientConn.RemoteAddr(), username))
 		sendAuthError(clientConn, fmt.Sprintf("Authentication failed for user '%s'", username))
 		return
 	}
-	s.logger.Info(fmt.Sprintf("[%s] User found: %s, role: %s", clientConn.RemoteAddr(), username, user.RoleName))
+	s.logger.Info(fmt.Sprintf("[%s] User found: %s, role: %s", clientConn.RemoteAddr(), username, user.Role))
 
 	s.logger.Info(fmt.Sprintf("[%s] Validating password for user: %s", clientConn.RemoteAddr(), username))
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordBcrypt), []byte(password)); err != nil {
 		s.logger.Warn(fmt.Sprintf("[%s] Authentication failed: invalid password for user '%s'", clientConn.RemoteAddr(), username))
 		sendAuthError(clientConn, fmt.Sprintf("Authentication failed for user '%s'", username))
 		return
@@ -336,9 +335,9 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	// Step 5: Authentication successful - create connection context
 	connCtx := &connContext{
 		username: username,
-		group:    user.RoleName,
+		group:    user.Role,
 	}
-	s.logger.Info(fmt.Sprintf("[%s] Authentication successful - user: %s, role: %s", clientConn.RemoteAddr(), username, user.RoleName))
+	s.logger.Info(fmt.Sprintf("[%s] Authentication successful - user: %s, role: %s", clientConn.RemoteAddr(), username, user.Role))
 
 	// Step 6: Connect to backend using service account
 	s.logger.Info(fmt.Sprintf("[%s] Connecting to backend: %s:%s", clientConn.RemoteAddr(), s.destinationHost, s.destinationPort))
@@ -620,7 +619,7 @@ func (s *Server) checkPolicy(data []byte, clientConn net.Conn, connCtx *connCont
 			},
 		}
 
-		if !policy.Evaluate(queryCtx, s.policyConfig) {
+		if !policy.Evaluate(queryCtx, &s.config.Policy) {
 			errMsg := fmt.Sprintf("Policy denied access to query on table(s): %s",
 				strings.Join(queryCtx.Tables, ", "))
 			if err := sendPostgresError(clientConn, errMsg); err != nil {

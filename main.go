@@ -8,10 +8,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fandango/styr-core/auth"
 	"github.com/fandango/styr-core/config"
 	"github.com/fandango/styr-core/logger"
-	"github.com/fandango/styr-core/migrations"
 	"github.com/fandango/styr-core/proxy"
 )
 
@@ -41,27 +39,9 @@ func run() error {
 	}
 	log := logger.New(logMode)
 
-	log.Info("Running database migrations...")
-	migrationRunner, err := migrations.NewRunner(cfg.Postgres.Destination)
-	if err != nil {
-		return fmt.Errorf("failed to create migration runner: %w", err)
-	}
-	defer migrationRunner.Close()
+	log.Info("Users loaded from configuration")
 
-	migrationRunner.Register(migrations.NewInitialSchema())
-
-	if err := migrationRunner.Run(); err != nil {
-		return fmt.Errorf("failed to run migrations: %w", err)
-	}
-	log.Info("Database migrations completed successfully")
-
-	log.Info("Loading roles and users into memory...")
-	if err := auth.Load(cfg.Postgres.Destination); err != nil {
-		return fmt.Errorf("failed to load auth data: %w", err)
-	}
-	log.Info("Auth data loaded successfully")
-
-	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, &cfg.Policy)
+	srv, err := proxy.NewServer(cfg.Postgres.Listen, cfg.Postgres.Destination, log, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to create server: %w", err)
 	}
