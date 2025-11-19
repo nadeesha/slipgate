@@ -1,4 +1,4 @@
-module github.com/fandango/styr-core
+module github.com/fandango/slipgate-core
 
 go 1.24.0
 

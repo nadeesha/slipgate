@@ -3,8 +3,8 @@ package policy_test
 import (
 	"fmt"
 
-	"github.com/fandango/styr-core/config"
-	"github.com/fandango/styr-core/policy"
+	"github.com/fandango/slipgate-core/config"
+	"github.com/fandango/slipgate-core/policy"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
 

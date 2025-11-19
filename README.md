@@ -1,4 +1,4 @@
-# Styr Core - Postgres Protocol Proxy
+# Slipgate Core - Postgres Protocol Proxy
 
 A protocol-aware PostgreSQL proxy written in Go that intercepts, parses, and forwards PostgreSQL wire protocol messages with built-in authentication, authorization, and query policy enforcement.
 
@@ -23,8 +23,8 @@ A protocol-aware PostgreSQL proxy written in Go that intercepts, parses, and for
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/styr-core
-cd styr-core
+git clone https://github.com/yourusername/slipgate-core
+cd slipgate-core
 
 # Install dependencies
 go mod download
@@ -44,17 +44,17 @@ make dev-db-up
 # 2. Build the proxy
 make build
 
-# 3. Start proxy (users are pre-configured in styr.yaml)
-./styr-proxy
+# 3. Start proxy (users are pre-configured in slipgate.yaml)
+./slipgate-proxy
 ```
 
-Now connect with one of the sample users defined in `styr.yaml`:
+Now connect with one of the sample users defined in `slipgate.yaml`:
 - **alice** / password123 (analyst role)
 - **bob** / password123 (developer role)  
 - **charlie** / password123 (readonly role)
 
 ```bash
-psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
 See [USERS.md](USERS.md) for complete connection details.
@@ -69,7 +69,7 @@ If you prefer to set up your own users:
 go run examples/hash_password.go yourpassword
 ```
 
-2. Configure `styr.yaml` with your users and settings:
+2. Configure `slipgate.yaml` with your users and settings:
 
 ```yaml
 mode: "development"  # or "production"
@@ -93,7 +93,7 @@ policy:
 3. Start your PostgreSQL database and run the proxy:
 
 ```bash
-./styr-proxy
+./slipgate-proxy
 ```
 
 4. Connect through the proxy:
@@ -104,14 +104,14 @@ psql "postgresql://myuser:yourpassword@localhost:5433/mydb?sslmode=disable"
 
 ## Authentication
 
-Styr implements a custom authentication layer:
+Slipgate implements a custom authentication layer:
 
 1. Clients connect with username/password
-2. Proxy validates against users defined in `styr.yaml` (bcrypt verification)
+2. Proxy validates against users defined in `slipgate.yaml` (bcrypt verification)
 3. Valid users: Proxy connects to backend using service account
 4. Invalid users: Connection rejected with PostgreSQL error
 
-The destination database is **read-only** from Styr's perspective - no schemas or tables are created.
+The destination database is **read-only** from Slipgate's perspective - no schemas or tables are created.
 
 See [AUTH.md](AUTH.md) for detailed authentication documentation.
 
@@ -144,7 +144,7 @@ make integration-test
 ### Project Structure
 
 ```
-styr-core/
+slipgate-core/
 ├── config/         # Configuration loading and user management
 ├── logger/         # Logging utilities
 ├── policy/         # Query policy evaluation
@@ -156,7 +156,7 @@ styr-core/
 ### Adding New Features
 
 1. Wire protocol changes: Modify `proxy/proxy.go`
-2. User management: Update `config/config.go` and `styr.yaml`
+2. User management: Update `config/config.go` and `slipgate.yaml`
 3. Policy rules: Modify `policy/policy.go`
 
 ## License

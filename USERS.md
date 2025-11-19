@@ -15,19 +15,19 @@ After seeding (`make seed-users`), the database will have three users for testin
 ### Via Proxy (Port 5433)
 ```bash
 # Alice (admin)
-psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 # Bob (developer)
-psql "postgresql://bob:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://bob:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 # Charlie (readonly)
-psql "postgresql://charlie:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
 ### Direct to PostgreSQL (Port 5432)
 ```bash
 # Service account
-psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
 ```
 
 ## Setup & Test Connection
@@ -39,7 +39,7 @@ make dev-db-up
 
 2. Initialize schema (run proxy once):
 ```bash
-./styr-proxy
+./slipgate-proxy
 # Wait for "Auth data loaded successfully", then Ctrl+C
 ```
 
@@ -50,12 +50,12 @@ make seed-users
 
 4. Start the proxy:
 ```bash
-./styr-proxy
+./slipgate-proxy
 ```
 
 5. Connect with alice:
 ```bash
-psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
 6. Run a test query:

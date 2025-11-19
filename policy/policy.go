@@ -3,7 +3,7 @@ package policy
 import (
 	"strings"
 
-	"github.com/fandango/styr-core/config"
+	"github.com/fandango/slipgate-core/config"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
 

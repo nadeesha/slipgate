@@ -18,7 +18,7 @@ func main() {
 	username := os.Args[1]
 	password := os.Args[2]
 
-	connStr := "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+	connStr := "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
 	if envConn := os.Getenv("DATABASE_URL"); envConn != "" {
 		connStr = envConn
 	}
@@ -38,11 +38,11 @@ func main() {
 
 	var storedHash string
 	var roleName string
-	err = db.QueryRow("SELECT password_hash, role_name FROM styr.styr_users WHERE user_name = $1", username).Scan(&storedHash, &roleName)
+	err = db.QueryRow("SELECT password_hash, role_name FROM slipgate.slipgate_users WHERE user_name = $1", username).Scan(&storedHash, &roleName)
 	if err == sql.ErrNoRows {
 		fmt.Printf("❌ User '%s' not found in database\n", username)
 		fmt.Println("\nAvailable users:")
-		rows, _ := db.Query("SELECT user_name, role_name FROM styr.styr_users")
+		rows, _ := db.Query("SELECT user_name, role_name FROM slipgate.slipgate_users")
 		defer rows.Close()
 		for rows.Next() {
 			var u, r string
@@ -83,8 +83,8 @@ func main() {
 			fmt.Println("✅ Fresh hash works correctly with the password")
 			fmt.Println()
 			fmt.Println("To fix the issue, update the database:")
-			fmt.Printf("  psql \"postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable\" -c \\\n")
-			fmt.Printf("    \"UPDATE styr.styr_users SET password_hash = '%s' WHERE user_name = '%s';\"\n", string(newHash), username)
+			fmt.Printf("  psql \"postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable\" -c \\\n")
+			fmt.Printf("    \"UPDATE slipgate.slipgate_users SET password_hash = '%s' WHERE user_name = '%s';\"\n", string(newHash), username)
 		}
 	}
 }

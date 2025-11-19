@@ -1,4 +1,4 @@
-# Docker Setup for Styr Proxy
+# Docker Setup for Slipgate Proxy
 
 ## Quick Start
 
@@ -11,7 +11,7 @@ make dev-db-up
 2. Initialize schema (run proxy once):
 
 ```bash
-./styr-proxy
+./slipgate-proxy
 # Wait for "Auth data loaded successfully", then Ctrl+C
 ```
 
@@ -45,31 +45,31 @@ docker-compose logs -f postgres
 docker-compose ps
 ```
 
-3. Start the Styr proxy:
+3. Start the Slipgate proxy:
 ```bash
 # From project root
-./styr-proxy
+./slipgate-proxy
 ```
 
 4. Connect using one of the pre-configured users:
 ```bash
 # Connect as alice (admin)
-psql "postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 # Connect as bob (developer)
-psql "postgresql://bob:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://bob:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 # Connect as charlie (readonly)
-psql "postgresql://charlie:password123@localhost:5433/styr_db?sslmode=disable"
+psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
 ## Database Details
 
 - **Host**: localhost
 - **Port**: 5432 (direct) or 5433 (through proxy)
-- **Database**: styr_db
+- **Database**: slipgate_db
 - **Service Account**: serviceuser / servicepass
-- **Schema**: styr
+- **Schema**: slipgate
 
 ## Adding More Users
 
@@ -80,7 +80,7 @@ You can add users in two ways:
 Edit `docker/init-users.sql` and add your users:
 
 ```sql
-INSERT INTO styr.styr_users (user_name, password_hash, role_name) VALUES
+INSERT INTO slipgate.slipgate_users (user_name, password_hash, role_name) VALUES
     ('newuser', '$2a$10$...hash...', 'developer');
 ```
 
@@ -98,17 +98,17 @@ go run examples/hash_password.go yourpassword
 
 Connect directly to PostgreSQL and insert:
 ```bash
-psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
 ```
 
 ```sql
-INSERT INTO styr.styr_users (user_name, password_hash, role_name)
+INSERT INTO slipgate.slipgate_users (user_name, password_hash, role_name)
 VALUES ('newuser', '$2a$10$...hash...', 'developer');
 ```
 
 Then reload users in the proxy (restart it):
 ```bash
-# Stop and restart styr-proxy
+# Stop and restart slipgate-proxy
 ```
 
 ## Stopping and Cleanup
@@ -128,7 +128,7 @@ docker-compose down -v
 If you need to connect directly to PostgreSQL (bypassing the proxy):
 
 ```bash
-psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
 ```
 
 ## Troubleshooting

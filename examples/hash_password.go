@@ -24,6 +24,6 @@ func main() {
 	fmt.Printf("Password: %s\n", password)
 	fmt.Printf("Bcrypt Hash: %s\n", string(hash))
 	fmt.Printf("\nSQL Example:\n")
-	fmt.Printf("INSERT INTO styr.styr_users (user_name, password_hash, role_name)\n")
+	fmt.Printf("INSERT INTO slipgate.slipgate_users (user_name, password_hash, role_name)\n")
 	fmt.Printf("VALUES ('your_username', '%s', 'your_role');\n", string(hash))
 }

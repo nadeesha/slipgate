@@ -9,7 +9,7 @@ GOGET=$(GOCMD) get
 GOMOD=$(GOCMD) mod
 
 # Binary name
-BINARY_NAME=styr-proxy
+BINARY_NAME=slipgate-proxy
 
 all: build test
 
@@ -50,18 +50,18 @@ dev-db-up:
 	@echo "PostgreSQL is ready!"
 	@echo ""
 	@echo "Checking for existing users..."
-	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
-		-c "SELECT user_name, role_name FROM styr.styr_users ORDER BY user_name;" 2>/dev/null \
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable" \
+		-c "SELECT user_name, role_name FROM slipgate.slipgate_users ORDER BY user_name;" 2>/dev/null \
 		&& echo "" && echo "✓ Users found in database" \
 		|| (echo "⚠ No users found (or schema not initialized)" && \
 		    echo "" && \
 		    echo "Next steps:" && \
-		    echo "  1. Initialize schema: ./styr-proxy (Ctrl+C after 'Auth data loaded')" && \
+		    echo "  1. Initialize schema: ./slipgate-proxy (Ctrl+C after 'Auth data loaded')" && \
 		    echo "  2. Seed users: make seed-users" && \
-		    echo "  3. Start proxy: ./styr-proxy")
+		    echo "  3. Start proxy: ./slipgate-proxy")
 	@echo ""
-	@echo "Direct connection: postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
-	@echo "Via proxy (after seeding): postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable"
+	@echo "Direct connection: postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
+	@echo "Via proxy (after seeding): postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 dev-db-down:
 	@echo "Stopping development database..."
@@ -69,18 +69,18 @@ dev-db-down:
 
 seed-users:
 	@echo "Seeding database with sample users..."
-	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable" \
 		-f docker/init-users.sql
 	@echo ""
 	@echo "✓ Users seeded successfully!"
 	@echo ""
 	@echo "Available users:"
-	@psql "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable" \
-		-c "SELECT user_name, role_name FROM styr.styr_users ORDER BY user_name;"
+	@psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable" \
+		-c "SELECT user_name, role_name FROM slipgate.slipgate_users ORDER BY user_name;"
 	@echo ""
 	@echo "All users have password: password123"
 	@echo ""
-	@echo "Connect via proxy: psql \"postgresql://alice:password123@localhost:5433/styr_db?sslmode=disable\""
+	@echo "Connect via proxy: psql \"postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable\""
 
 dev-db-reset:
 	@echo "Resetting development database (removes all data)..."
@@ -94,13 +94,13 @@ dev-db-logs:
 	docker-compose logs -f postgres
 
 dev: dev-db-up build
-	@echo "Starting Styr proxy..."
+	@echo "Starting Slipgate proxy..."
 	./$(BINARY_NAME)
 
 clean:
 	$(GOCLEAN)
 	rm -f $(BINARY_NAME)
-	rm -f styr.test.yaml
+	rm -f slipgate.test.yaml
 	docker-compose -f docker-compose.test.yml down -v 2>/dev/null || true
 	docker-compose down 2>/dev/null || true
 

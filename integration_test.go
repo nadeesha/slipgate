@@ -10,9 +10,9 @@ import (
 
 	_ "github.com/lib/pq"
 
-	"github.com/fandango/styr-core/config"
-	"github.com/fandango/styr-core/logger"
-	"github.com/fandango/styr-core/proxy"
+	"github.com/fandango/slipgate-core/config"
+	"github.com/fandango/slipgate-core/logger"
+	"github.com/fandango/slipgate-core/proxy"
 )
 
 func TestProxyIntegration(t *testing.T) {
@@ -23,7 +23,7 @@ func TestProxyIntegration(t *testing.T) {
 		t.Fatalf("Postgres not ready: %v (Did you run 'make integration-test'?)", err)
 	}
 
-	testConfig := "styr.test.yaml"
+	testConfig := "slipgate.test.yaml"
 	configContent := `mode: "production"
 postgres:
   listen: "localhost:5433"

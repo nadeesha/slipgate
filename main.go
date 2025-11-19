@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fandango/styr-core/config"
-	"github.com/fandango/styr-core/logger"
-	"github.com/fandango/styr-core/proxy"
+	"github.com/fandango/slipgate-core/config"
+	"github.com/fandango/slipgate-core/logger"
+	"github.com/fandango/slipgate-core/proxy"
 )
 
 func main() {
@@ -21,7 +21,7 @@ func main() {
 }
 
 func run() error {
-	configPath := "styr.yaml"
+	configPath := "slipgate.yaml"
 	if len(os.Args) > 1 {
 		configPath = os.Args[1]
 	}

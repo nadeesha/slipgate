@@ -1,4 +1,4 @@
-# Styr RBAC DSL Specification
+# Slipgate RBAC DSL Specification
 
 ## Overview
 

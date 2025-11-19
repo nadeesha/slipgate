@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	"github.com/fandango/styr-core/config"
+	"github.com/fandango/slipgate-core/config"
 )
 
 func TestUserContext(t *testing.T) {

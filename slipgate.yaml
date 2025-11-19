@@ -2,7 +2,7 @@ mode: "development"
 
 postgres:
   listen: "localhost:5433"
-  destination: "postgresql://serviceuser:servicepass@localhost:5432/styr_db?sslmode=disable"
+  destination: "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
 
 policy:
   groups:
