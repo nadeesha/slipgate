@@ -13,11 +13,14 @@ make dev-db-up
 2. Start the proxy with demo config:
 
 ```bash
-# With SSL (default)
-./slipgate-proxy demo/slipgate.yaml
+# With SSL (default, development mode)
+./slipgate-proxy -config demo/slipgate.yaml -mode development
 
 # Without SSL
-./slipgate-proxy demo/slipgate-no-ssl.yaml
+./slipgate-proxy -config demo/slipgate-no-ssl.yaml -mode development
+
+# Production mode (structured JSON logs)
+./slipgate-proxy -config demo/slipgate.yaml -mode production
 ```
 
 3. Connect with one of the pre-configured demo users:
@@ -58,7 +61,7 @@ make dev-db-logs
 3. Start the Slipgate proxy:
 ```bash
 # From project root
-./slipgate-proxy demo/slipgate.yaml
+./slipgate-proxy -config demo/slipgate.yaml -mode development
 ```
 
 4. Connect using one of the pre-configured users:
@@ -83,11 +86,14 @@ psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=requir
 - **Service Account**: serviceuser / servicepass
 - **Schema**: slipgate
 
-## SSL/TLS Configuration
+## Configuration Files
 
-The demo includes two configuration files:
+The demo includes several configuration files:
 - `slipgate.yaml` - SSL/TLS enabled (default)
 - `slipgate-no-ssl.yaml` - SSL/TLS disabled
+- `slipgate-with-telemetry.yaml` - Production mode with OpenTelemetry logging
+
+## SSL/TLS Configuration
 
 SSL/TLS provides encryption for client connections to the proxy (client → proxy on port 5433).
 
@@ -112,11 +118,9 @@ For self-signed certificates, use one of these approaches:
 psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=require&sslrootcert=/dev/null"
 ```
 
-2. **Disable SSL** (modify `demo/slipgate.yaml`):
-```yaml
-postgres:
-  tls:
-    enabled: false
+2. **Disable SSL** (use `demo/slipgate-no-ssl.yaml`):
+```bash
+./slipgate-proxy -config demo/slipgate-no-ssl.yaml -mode development
 ```
 Then connect with:
 ```bash
@@ -129,6 +133,21 @@ psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 - `sslmode=require` - SSL required, no certificate verification
 - `sslmode=verify-ca` - SSL with CA verification
 - `sslmode=verify-full` - SSL with full certificate verification
+
+## Telemetry and Observability
+
+The demo includes OpenTelemetry configuration for log collection:
+
+### Running with Telemetry
+
+```bash
+# Start with telemetry-enabled config in production mode
+./slipgate-proxy -config demo/slipgate-with-telemetry.yaml -mode production
+```
+
+This configuration enables OpenTelemetry semantic conventions in log output (requires production mode for structured JSON logs).
+
+See [TELEMETRY.md](TELEMETRY.md) for detailed documentation on setting up log collection with OpenTelemetry Collector, Fluent Bit, or other log shippers.
 
 ## Adding More Users
 
@@ -149,7 +168,7 @@ users:
 
 3. Restart the proxy:
 ```bash
-./slipgate-proxy demo/slipgate.yaml
+./slipgate-proxy -config demo/slipgate.yaml -mode development
 ```
 
 ## Stopping and Cleanup

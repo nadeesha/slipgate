@@ -17,8 +17,12 @@ const (
 )
 
 type Logger struct {
-	mode   Mode
-	logger *log.Logger
+	mode               Mode
+	logger             *log.Logger
+	otelEnabled        bool
+	serviceName        string
+	serviceVersion     string
+	serviceEnvironment string
 }
 
 var (
@@ -35,10 +39,26 @@ var (
 	colorBold    = "\033[1m"
 )
 
+// TelemetryConfig holds optional OpenTelemetry configuration
+type TelemetryConfig struct {
+	Enabled        bool
+	ServiceName    string
+	ServiceVersion string
+	Environment    string
+}
+
 func New(mode Mode) *Logger {
+	return NewWithTelemetry(mode, TelemetryConfig{})
+}
+
+func NewWithTelemetry(mode Mode, telemetry TelemetryConfig) *Logger {
 	return &Logger{
-		mode:   mode,
-		logger: log.New(os.Stdout, "", 0),
+		mode:               mode,
+		logger:             log.New(os.Stdout, "", 0),
+		otelEnabled:        telemetry.Enabled,
+		serviceName:        telemetry.ServiceName,
+		serviceVersion:     telemetry.ServiceVersion,
+		serviceEnvironment: telemetry.Environment,
 	}
 }
 
@@ -139,10 +159,25 @@ func (l *Logger) logQueryDev(data map[string]interface{}) {
 
 func (l *Logger) logQueryProd(data map[string]interface{}) {
 	logEntry := map[string]interface{}{
-		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
 		"level":     "INFO",
 		"type":      "query",
 		"data":      data,
+	}
+
+	if l.otelEnabled {
+		logEntry["severity_number"] = 9
+		logEntry["body"] = fmt.Sprintf("Query: %s", data["type"])
+
+		if l.serviceName != "" {
+			logEntry["resource"] = map[string]interface{}{
+				"service.name":    l.serviceName,
+				"service.version": l.serviceVersion,
+			}
+			if l.serviceEnvironment != "" {
+				logEntry["resource"].(map[string]interface{})["deployment.environment"] = l.serviceEnvironment
+			}
+		}
 	}
 
 	jsonData, _ := json.Marshal(logEntry)
@@ -151,9 +186,24 @@ func (l *Logger) logQueryProd(data map[string]interface{}) {
 
 func (l *Logger) logStructured(level, msg string, extra map[string]interface{}) {
 	logEntry := map[string]interface{}{
-		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
 		"level":     level,
 		"message":   msg,
+	}
+
+	if l.otelEnabled {
+		logEntry["severity_number"] = l.getSeverityNumber(level)
+		logEntry["body"] = msg
+
+		if l.serviceName != "" {
+			logEntry["resource"] = map[string]interface{}{
+				"service.name":    l.serviceName,
+				"service.version": l.serviceVersion,
+			}
+			if l.serviceEnvironment != "" {
+				logEntry["resource"].(map[string]interface{})["deployment.environment"] = l.serviceEnvironment
+			}
+		}
 	}
 
 	for k, v := range extra {
@@ -162,4 +212,25 @@ func (l *Logger) logStructured(level, msg string, extra map[string]interface{}) 
 
 	jsonData, _ := json.Marshal(logEntry)
 	l.logger.Println(string(jsonData))
+}
+
+// getSeverityNumber returns OpenTelemetry severity number
+// https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-severitynumber
+func (l *Logger) getSeverityNumber(level string) int {
+	switch level {
+	case "TRACE":
+		return 1
+	case "DEBUG":
+		return 5
+	case "INFO":
+		return 9
+	case "WARN":
+		return 13
+	case "ERROR":
+		return 17
+	case "FATAL":
+		return 21
+	default:
+		return 0 // UNSPECIFIED
+	}
 }

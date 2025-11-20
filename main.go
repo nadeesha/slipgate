@@ -26,7 +26,6 @@ func run() error {
 	mode := flag.String("mode", "production", "Mode to run in (development or production)")
 	flag.Parse()
 
-	// Validate mode
 	if *mode != "development" && *mode != "production" {
 		return fmt.Errorf("invalid mode: %s (must be 'development' or 'production')", *mode)
 	}
@@ -42,7 +41,14 @@ func run() error {
 	} else {
 		logMode = logger.ModeDev
 	}
-	log := logger.New(logMode)
+
+	telemetry := logger.TelemetryConfig{
+		Enabled:        cfg.Telemetry.Enabled,
+		ServiceName:    cfg.Telemetry.ServiceName,
+		ServiceVersion: cfg.Telemetry.ServiceVersion,
+		Environment:    cfg.Telemetry.Environment,
+	}
+	log := logger.NewWithTelemetry(logMode, telemetry)
 
 	log.Info("Users loaded from configuration")
 

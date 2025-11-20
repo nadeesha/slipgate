@@ -45,7 +45,7 @@ make dev-db-up
 make build
 
 # 3. Start proxy (users are pre-configured in demo/slipgate.yaml)
-./slipgate-proxy demo/slipgate.yaml
+./slipgate-proxy -config demo/slipgate.yaml -mode development
 ```
 
 Now connect with one of the sample users defined in `demo/slipgate.yaml`:
@@ -72,15 +72,13 @@ go run examples/hash_password.go yourpassword
 2. Create your own `slipgate.yaml` config file (see `demo/slipgate.yaml` for an example):
 
 ```yaml
-mode: "development"  # or "production"
-
 postgres:
-  listen: "localhost:5433"  # Proxy listen address
+  listen: "localhost:5433"
   destination: "postgresql://serviceuser:servicepass@localhost:5432/mydb?sslmode=disable"
 
 users:
   - username: myuser
-    password_bcrypt: "$2a$10$...your-hash-here..."  # Use hash from step 1
+    password_bcrypt: "$2a$10$...your-hash-here..."
     role: admin
 
 policy:
@@ -93,7 +91,7 @@ policy:
 3. Start your PostgreSQL database and run the proxy:
 
 ```bash
-./slipgate-proxy slipgate.yaml
+./slipgate-proxy -config slipgate.yaml -mode production
 ```
 
 4. Connect through the proxy:
@@ -124,6 +122,53 @@ The proxy evaluates queries before forwarding them to the backend. Policies can 
 - User roles
 
 Currently, all queries are allowed by default. Policy rules can be customized in the `policy` package.
+
+## Telemetry and Observability
+
+Slipgate supports optional OpenTelemetry-compatible structured logging for integration with observability platforms.
+
+### Enabling OpenTelemetry Logging
+
+Add the `telemetry` section to your `slipgate.yaml`:
+
+```yaml
+telemetry:
+  enabled: true
+  service_name: slipgate-proxy
+  service_version: 1.0.0
+  environment: production
+
+postgres:
+  listen: "localhost:5433"
+  destination: "postgresql://serviceuser:servicepass@localhost:5432/mydb"
+```
+
+Then run with production mode (structured logs only work in production mode):
+
+```bash
+./slipgate-proxy -mode production -config slipgate.yaml
+```
+
+When enabled, logs will include OpenTelemetry semantic conventions:
+- `severity_number`: Numeric severity level (INFO=9, WARN=13, ERROR=17)
+- `body`: Log message body
+- `resource`: Service metadata (name, version, environment)
+
+### Log Collection
+
+Slipgate writes logs to stdout following the [12-factor app](https://12factor.net/logs) methodology. Use an external log collector to ship logs to your observability backend:
+
+The OpenTelemetry Collector is vendor-neutral and works with Grafana Loki, Jaeger, Prometheus, Datadog, and other backends. Slipgate's structured JSON logs are also compatible with Fluent Bit, Vector, Logstash, and Promtail.
+
+See `demo/otel-collector-config.yaml` for an example collector configuration and `demo/TELEMETRY.md` for detailed setup instructions.
+
+### Development Mode
+
+In development mode (`-mode development`), logs use human-readable colored output. OpenTelemetry format only applies in production mode (`-mode production`).
+
+### Disabling Telemetry
+
+Telemetry is **disabled by default**. Omit the `telemetry` section or set `telemetry.enabled: false` to use standard JSON logs.
 
 ## Testing
 
