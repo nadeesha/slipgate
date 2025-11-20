@@ -47,7 +47,8 @@ type PolicyConfig struct {
 
 // GroupConfig holds policies for a single group
 type GroupConfig struct {
-	Tables map[string][]Policy `yaml:"tables"`
+	Tables             map[string][]Policy `yaml:"tables"`
+	RateLimitPerMinute int                 `yaml:"rate_limit_per_minute"`
 }
 
 // Policy represents a single RBAC policy rule

@@ -14,6 +14,7 @@ import (
 	"github.com/fandango/slipgate-core/config"
 	"github.com/fandango/slipgate-core/logger"
 	"github.com/fandango/slipgate-core/policy"
+	"github.com/fandango/slipgate-core/ratelimit"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -29,6 +30,7 @@ type Server struct {
 	destinationPort string
 	logger          *logger.Logger
 	config          *config.Config
+	rateLimiter     *ratelimit.Limiter
 }
 
 // connContext holds per-connection state including authenticated user info
@@ -58,6 +60,7 @@ func NewServer(listenAddr, destinationURL string, log *logger.Logger, cfg *confi
 		shutdownChan:    make(chan struct{}),
 		logger:          log,
 		config:          cfg,
+		rateLimiter:     ratelimit.New(),
 	}, nil
 }
 
@@ -562,6 +565,10 @@ func (s *Server) proxyClientToBackend(ctx context.Context, clientConn, backendCo
 			return err
 		}
 
+		if !s.checkRateLimit(buf[:n], clientConn, connCtx) {
+			continue
+		}
+
 		if !s.checkPolicy(buf[:n], clientConn, connCtx) {
 			continue
 		}
@@ -593,6 +600,30 @@ func (s *Server) proxyBackendToClient(ctx context.Context, backendConn, clientCo
 			return err
 		}
 	}
+}
+
+func (s *Server) checkRateLimit(data []byte, clientConn net.Conn, connCtx *connContext) bool {
+	if len(data) < 5 || data[0] != 'Q' {
+		return true
+	}
+
+	groupConfig, groupExists := s.config.Policy.Groups[connCtx.group]
+	if !groupExists {
+		return true
+	}
+
+	if !s.rateLimiter.Allow(connCtx.username, groupConfig.RateLimitPerMinute) {
+		errMsg := fmt.Sprintf("Rate limit exceeded: %d queries per minute allowed for role '%s'",
+			groupConfig.RateLimitPerMinute, connCtx.group)
+		if err := sendPostgresError(clientConn, errMsg); err != nil {
+			s.logger.Error("Failed to send rate limit error to client", err)
+		}
+		s.logger.Warn(fmt.Sprintf("[%s] Rate limit exceeded for user '%s' (role: %s, limit: %d/min)",
+			clientConn.RemoteAddr(), connCtx.username, connCtx.group, groupConfig.RateLimitPerMinute))
+		return false
+	}
+
+	return true
 }
 
 // checkPolicy evaluates policy for queries and returns true if allowed

@@ -8,7 +8,8 @@ postgres:
 
 policy:
   groups:
-    analysts:
+    analyst:
+      rate_limit_per_minute: 100
       tables:
         users:
           - name: read_user_data
@@ -18,6 +19,22 @@ policy:
           - name: block_modifications
             action: deny
             operations: [INSERT, UPDATE, DELETE]
+            columns: ['*']
+    developer:
+      rate_limit_per_minute: 200
+      tables:
+        users:
+          - name: full_access
+            action: allow
+            operations: ['*']
+            columns: ['*']
+    readonly:
+      rate_limit_per_minute: 50
+      tables:
+        users:
+          - name: read_only_access
+            action: allow
+            operations: [SELECT]
             columns: ['*']
 
 users:

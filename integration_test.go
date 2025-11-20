@@ -16,10 +16,14 @@ import (
 )
 
 func TestProxyIntegration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
 	backendConnStr := "postgresql://testuser:testpass@localhost:5432/testdb?sslmode=disable"
 
 	t.Log("Verifying postgres is ready...")
-	if err := waitForPostgres(backendConnStr, 30*time.Second); err != nil {
+	if err := waitForPostgres(backendConnStr, 5*time.Second); err != nil {
 		t.Fatalf("Postgres not ready: %v (Did you run 'make integration-test'?)", err)
 	}
 
