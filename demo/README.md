@@ -1,4 +1,6 @@
-# Docker Setup for Slipgate Proxy
+# Slipgate Demo Setup
+
+This directory contains everything needed to run and test Slipgate locally.
 
 ## Quick Start
 
@@ -8,52 +10,52 @@
 make dev-db-up
 ```
 
-2. Initialize schema (run proxy once):
+2. Start the proxy with demo config:
 
 ```bash
-./slipgate-proxy
-# Wait for "Auth data loaded successfully", then Ctrl+C
+./slipgate-proxy demo/slipgate.yaml
 ```
 
-3. Seed users:
+3. Connect with one of the pre-configured demo users:
 
 ```bash
-make seed-users
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
-The database will be seeded with the following users:
+## Demo Users
 
-| Username | Password | Role | Permissions |
+The `slipgate.yaml` config includes these pre-configured users:
+
+| Username | Password | Role | Policy Group |
 |----------|----------|------|-------------|
-| alice | password123 | admin | read, write, delete, admin |
-| bob | password123 | developer | read, write |
-| charlie | password123 | readonly | read |
+| alice | password123 | analyst | analysts |
+| bob | password123 | developer | (none) |
+| charlie | password123 | readonly | (none) |
 
 ## Connecting Through the Proxy
 
 1. Start the database:
 ```bash
-docker-compose up -d
+make dev-db-up
+# or manually: docker-compose -f demo/docker-compose.yml up -d
 ```
 
 2. Wait for PostgreSQL to be ready:
 ```bash
 # Check logs
-docker-compose logs -f postgres
-
-# Or wait for health check
-docker-compose ps
+make dev-db-logs
+# or manually: docker-compose -f demo/docker-compose.yml logs -f postgres
 ```
 
 3. Start the Slipgate proxy:
 ```bash
 # From project root
-./slipgate-proxy
+./slipgate-proxy demo/slipgate.yaml
 ```
 
 4. Connect using one of the pre-configured users:
 ```bash
-# Connect as alice (admin)
+# Connect as alice (analyst)
 psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 
 # Connect as bob (developer)
@@ -73,54 +75,38 @@ psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=disabl
 
 ## Adding More Users
 
-You can add users in two ways:
+Users are defined in the `demo/slipgate.yaml` configuration file:
 
-### 1. Edit docker/init-users.sql and re-seed (Recommended)
-
-Edit `docker/init-users.sql` and add your users:
-
-```sql
-INSERT INTO slipgate.slipgate_users (user_name, password_hash, role_name) VALUES
-    ('newuser', '$2a$10$...hash...', 'developer');
-```
-
-Then re-run the seed command:
-```bash
-make seed-users
-```
-
-### 2. Add users while running
-
-Generate a password hash:
+1. Generate a password hash:
 ```bash
 go run examples/hash_password.go yourpassword
 ```
 
-Connect directly to PostgreSQL and insert:
-```bash
-psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
+2. Add the user to `demo/slipgate.yaml`:
+```yaml
+users:
+  - username: newuser
+    password_bcrypt: "$2a$10$...hash..."
+    role: developer
 ```
 
-```sql
-INSERT INTO slipgate.slipgate_users (user_name, password_hash, role_name)
-VALUES ('newuser', '$2a$10$...hash...', 'developer');
-```
-
-Then reload users in the proxy (restart it):
+3. Restart the proxy:
 ```bash
-# Stop and restart slipgate-proxy
+./slipgate-proxy demo/slipgate.yaml
 ```
 
 ## Stopping and Cleanup
 
 Stop the database:
 ```bash
-docker-compose down
+make dev-db-down
+# or manually: docker-compose -f demo/docker-compose.yml down
 ```
 
 Stop and remove data (WARNING: deletes all data):
 ```bash
-docker-compose down -v
+make dev-db-reset
+# or manually: docker-compose -f demo/docker-compose.yml down -v
 ```
 
 ## Direct Database Access
@@ -144,12 +130,11 @@ brew services stop postgresql  # if using Homebrew
 
 ### Reset everything
 ```bash
-docker-compose down -v
-docker-compose up -d
+make dev-db-reset
 ```
 
 ### View logs
 ```bash
-docker-compose logs -f postgres
+make dev-db-logs
 ```
 

@@ -44,11 +44,11 @@ make dev-db-up
 # 2. Build the proxy
 make build
 
-# 3. Start proxy (users are pre-configured in slipgate.yaml)
-./slipgate-proxy
+# 3. Start proxy (users are pre-configured in demo/slipgate.yaml)
+./slipgate-proxy demo/slipgate.yaml
 ```
 
-Now connect with one of the sample users defined in `slipgate.yaml`:
+Now connect with one of the sample users defined in `demo/slipgate.yaml`:
 - **alice** / password123 (analyst role)
 - **bob** / password123 (developer role)  
 - **charlie** / password123 (readonly role)
@@ -57,7 +57,7 @@ Now connect with one of the sample users defined in `slipgate.yaml`:
 psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
-See [USERS.md](USERS.md) for complete connection details.
+See [demo/USERS.md](demo/USERS.md) for complete connection details.
 
 ### Manual Setup
 
@@ -69,7 +69,7 @@ If you prefer to set up your own users:
 go run examples/hash_password.go yourpassword
 ```
 
-2. Configure `slipgate.yaml` with your users and settings:
+2. Create your own `slipgate.yaml` config file (see `demo/slipgate.yaml` for an example):
 
 ```yaml
 mode: "development"  # or "production"
@@ -93,7 +93,7 @@ policy:
 3. Start your PostgreSQL database and run the proxy:
 
 ```bash
-./slipgate-proxy
+./slipgate-proxy slipgate.yaml
 ```
 
 4. Connect through the proxy:

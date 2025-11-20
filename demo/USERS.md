@@ -1,14 +1,14 @@
-# Pre-configured Users
+# Pre-configured Demo Users
 
-After seeding (`make seed-users`), the database will have three users for testing:
+The `demo/slipgate.yaml` config includes three pre-configured users for testing:
 
 ## User Credentials
 
-| Username | Password | Role | Permissions |
+| Username | Password | Role | Policy Group |
 |----------|----------|------|-------------|
-| **alice** | `password123` | admin | read, write, delete, admin |
-| **bob** | `password123` | developer | read, write |
-| **charlie** | `password123` | readonly | read |
+| **alice** | `password123` | analyst | analysts (restricted columns on users table) |
+| **bob** | `password123` | developer | (no policy restrictions) |
+| **charlie** | `password123` | readonly | (no policy restrictions) |
 
 ## Quick Connect
 
@@ -37,35 +37,24 @@ psql "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=di
 make dev-db-up
 ```
 
-2. Initialize schema (run proxy once):
+2. Start the proxy with demo config:
 ```bash
-./slipgate-proxy
-# Wait for "Auth data loaded successfully", then Ctrl+C
+./slipgate-proxy demo/slipgate.yaml
 ```
 
-3. Seed users:
-```bash
-make seed-users
-```
-
-4. Start the proxy:
-```bash
-./slipgate-proxy
-```
-
-5. Connect with alice:
+3. Connect with alice:
 ```bash
 psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
 ```
 
-6. Run a test query:
+4. Run a test query:
 ```sql
 SELECT current_user, session_user;
 ```
 
-Note: You'll see `testuser` as the actual PostgreSQL user because the proxy connects to the backend using the service account, while authenticating the client as `alice`.
+Note: You'll see `serviceuser` as the actual PostgreSQL user because the proxy connects to the backend using the service account, while authenticating the client as `alice`.
 
 ## Adding More Users
 
-See [docker/README.md](docker/README.md) for instructions on adding more users.
+See [demo/README.md](README.md) for instructions on adding more users.
 
