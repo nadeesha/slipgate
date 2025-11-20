@@ -1,5 +1,3 @@
-mode: "development"
-
 postgres:
   listen: "localhost:5433"
   destination: "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"

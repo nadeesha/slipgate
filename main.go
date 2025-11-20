@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -21,23 +22,33 @@ func main() {
 }
 
 func run() error {
-	configPath := "slipgate.yaml"
-	if len(os.Args) > 1 {
-		configPath = os.Args[1]
+	configPath := flag.String("config", "slipgate.yaml", "Path to configuration file")
+	mode := flag.String("mode", "production", "Mode to run in (development or production)")
+	flag.Parse()
+
+	if *mode != "development" && *mode != "production" {
+		return fmt.Errorf("invalid mode: %s (must be 'development' or 'production')", *mode)
 	}
 
-	cfg, err := config.Load(configPath)
+	cfg, err := config.Load(*configPath)
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
 	var logMode logger.Mode
-	if cfg.Mode == "production" {
+	if *mode == "production" {
 		logMode = logger.ModeProd
 	} else {
 		logMode = logger.ModeDev
 	}
-	log := logger.New(logMode)
+
+	telemetry := logger.TelemetryConfig{
+		Enabled:        cfg.Telemetry.Enabled,
+		ServiceName:    cfg.Telemetry.ServiceName,
+		ServiceVersion: cfg.Telemetry.ServiceVersion,
+		Environment:    cfg.Telemetry.Environment,
+	}
+	log := logger.NewWithTelemetry(logMode, telemetry)
 
 	log.Info("Users loaded from configuration")
 

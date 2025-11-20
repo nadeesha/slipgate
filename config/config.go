@@ -10,12 +10,12 @@ import (
 
 // Config represents the application configuration
 type Config struct {
-	Postgres PostgresConfig `yaml:"postgres"`
-	Mode     string         `yaml:"mode"`
-	Policy   PolicyConfig   `yaml:"policy"`
-	Users    []UserConfig   `yaml:"users"`
-	userMap  map[string]*UserConfig
-	mu       sync.RWMutex
+	Postgres  PostgresConfig  `yaml:"postgres"`
+	Policy    PolicyConfig    `yaml:"policy"`
+	Users     []UserConfig    `yaml:"users"`
+	Telemetry TelemetryConfig `yaml:"telemetry"`
+	userMap   map[string]*UserConfig
+	mu        sync.RWMutex
 }
 
 // PostgresConfig holds postgres proxy configuration
@@ -30,6 +30,14 @@ type TLSConfig struct {
 	Enabled  bool   `yaml:"enabled"`
 	CertFile string `yaml:"cert_file"`
 	KeyFile  string `yaml:"key_file"`
+}
+
+// TelemetryConfig holds telemetry/observability configuration
+type TelemetryConfig struct {
+	Enabled        bool   `yaml:"enabled"`
+	ServiceName    string `yaml:"service_name"`
+	ServiceVersion string `yaml:"service_version"`
+	Environment    string `yaml:"environment"`
 }
 
 // PolicyConfig holds RBAC policy configuration
@@ -74,10 +82,6 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Postgres.Destination == "" {
 		return nil, fmt.Errorf("postgres.destination is required")
-	}
-
-	if cfg.Mode == "" {
-		cfg.Mode = "development"
 	}
 
 	// Build user map for fast lookups
