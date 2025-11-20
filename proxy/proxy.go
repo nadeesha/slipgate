@@ -573,7 +573,7 @@ func (s *Server) proxyClientToBackend(ctx context.Context, clientConn, backendCo
 			continue
 		}
 
-		s.tryLogQuery(buf[:n])
+		s.tryLogQuery(buf[:n], connCtx)
 
 		if _, err := backendConn.Write(buf[:n]); err != nil {
 			return err
@@ -671,7 +671,7 @@ func (s *Server) checkPolicy(data []byte, clientConn net.Conn, connCtx *connCont
 }
 
 // tryLogQuery attempts to parse and log queries from the data stream
-func (s *Server) tryLogQuery(data []byte) {
+func (s *Server) tryLogQuery(data []byte, connCtx *connContext) {
 	if len(data) < 5 {
 		return
 	}
@@ -698,6 +698,8 @@ func (s *Server) tryLogQuery(data []byte) {
 				"query":       query,
 				"fingerprint": fingerprint,
 				"statements":  len(result.Stmts),
+				"username":    connCtx.username,
+				"role":        connCtx.group,
 			}
 
 			if len(result.Stmts) > 0 {

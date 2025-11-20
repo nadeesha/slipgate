@@ -102,7 +102,7 @@ OpenTelemetry semantic conventions:
 
 ### Query Logs
 
-Queries include fingerprints and metadata:
+Queries include fingerprints, user context, and metadata:
 
 ```json
 {
@@ -114,6 +114,8 @@ Queries include fingerprints and metadata:
   "data": {
     "query": "SELECT id, name FROM users WHERE id = $1",
     "type": "SELECT",
+    "username": "alice",
+    "role": "analyst",
     "fingerprint": "a1b2c3d4e5f6...",
     "tables": ["users"]
   },
@@ -125,132 +127,6 @@ Queries include fingerprints and metadata:
 }
 ```
 
-## OpenTelemetry Collector Setup
-
-### Basic Configuration
-
-`otel-collector-config.yaml`:
-
-```yaml
-receivers:
-  filelog:
-    include: [/var/lib/docker/containers/*/*.log]
-    operators:
-      - type: json_parser
-
-processors:
-  batch:
-    timeout: 10s
-
-exporters:
-  debug:
-    verbosity: detailed
-
-service:
-  pipelines:
-    logs:
-      receivers: [filelog]
-      processors: [batch]
-      exporters: [debug]
-```
-
-### Export to Grafana Loki
-
-```yaml
-exporters:
-  loki:
-    endpoint: http://loki:3100/loki/api/v1/push
-    labels:
-      attributes:
-        service.name: ""
-        deployment.environment: ""
-
-service:
-  pipelines:
-    logs:
-      receivers: [filelog]
-      processors: [batch]
-      exporters: [loki]
-```
-
-### Export to Multiple Backends
-
-```yaml
-service:
-  pipelines:
-    logs:
-      receivers: [filelog]
-      processors: [batch]
-      exporters: [loki, jaeger, otlp]
-```
-
-## Docker Deployment
-
-### Docker Compose with OTEL Collector
-
-```yaml
-services:
-  slipgate:
-    image: your-slipgate-image
-    volumes:
-      - ./slipgate-with-telemetry.yaml:/etc/slipgate.yaml
-    command: ["/slipgate-proxy", "/etc/slipgate.yaml"]
-    depends_on:
-      - postgres
-
-  otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.91.0
-    command: ["--config=/etc/otel-collector-config.yaml"]
-    volumes:
-      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    ports:
-      - "4317:4317"
-      - "8888:8888"
-
-  postgres:
-    image: postgres:16
-```
-
-### Kubernetes Deployment
-
-For Kubernetes, use the OpenTelemetry Operator or DaemonSet:
-
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: slipgate-config
-data:
-  slipgate.yaml: |
-    mode: "production"
-    telemetry:
-      enabled: true
-      service_name: slipgate-proxy
-      service_version: 1.0.0
-      environment: production
-    # ... rest of config
-
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: slipgate
-spec:
-  template:
-    spec:
-      containers:
-      - name: slipgate
-        image: your-slipgate-image
-        volumeMounts:
-        - name: config
-          mountPath: /etc/slipgate.yaml
-          subPath: slipgate.yaml
-      volumes:
-      - name: config
-        configMap:
-          name: slipgate-config
-```
-
-Then deploy OTEL Collector as a DaemonSet or Sidecar.
-
+**User Context Fields:**
+- `username` - The authenticated user who executed the query
+- `role` - The role/group assigned to the user (used for policy evaluation)

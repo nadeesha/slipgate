@@ -100,6 +100,8 @@ func (l *Logger) logQueryDev(data map[string]interface{}) {
 	query := data["query"].(string)
 	queryType := data["type"].(string)
 	fingerprint := data["fingerprint"].(string)
+	username := data["username"].(string)
+	role := data["role"].(string)
 
 	// Color based on query type
 	typeColor := colorCyan
@@ -129,6 +131,12 @@ func (l *Logger) logQueryDev(data map[string]interface{}) {
 	sb.WriteString(typeColor)
 	sb.WriteString(colorBold)
 	sb.WriteString(fmt.Sprintf("%-12s", queryType))
+	sb.WriteString(colorReset)
+	sb.WriteString(" ")
+
+	// User info
+	sb.WriteString(colorCyan)
+	sb.WriteString(fmt.Sprintf("[%s:%s]", username, role))
 	sb.WriteString(colorReset)
 	sb.WriteString(" ")
 

@@ -156,11 +156,11 @@ When enabled, logs will include OpenTelemetry semantic conventions:
 
 ### Log Collection
 
-Slipgate writes logs to stdout following the [12-factor app](https://12factor.net/logs) methodology. Use an external log collector to ship logs to your observability backend:
+Slipgate writes logs to stdout. Use an external log collector to ship logs to your observability backend:
 
 The OpenTelemetry Collector is vendor-neutral and works with Grafana Loki, Jaeger, Prometheus, Datadog, and other backends. Slipgate's structured JSON logs are also compatible with Fluent Bit, Vector, Logstash, and Promtail.
 
-See `demo/otel-collector-config.yaml` for an example collector configuration and `demo/TELEMETRY.md` for detailed setup instructions.
+See `demo/otel-collector-config.yaml` for an example collector configuration and `demo/TELEMETRY.md` for more information.
 
 ### Development Mode
 
