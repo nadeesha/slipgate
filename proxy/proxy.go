@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -63,12 +64,37 @@ func NewServer(listenAddr, destinationURL string, log *logger.Logger, cfg *confi
 // Start begins listening for connections
 func (s *Server) Start(ctx context.Context) error {
 	var err error
-	s.listener, err = net.Listen("tcp", s.listenAddr)
-	if err != nil {
-		return fmt.Errorf("failed to listen on %s: %w", s.listenAddr, err)
-	}
 
-	s.logger.Info(fmt.Sprintf("Postgres proxy listening on %s, forwarding to %s:%s", s.listenAddr, s.destinationHost, s.destinationPort))
+	// Check if TLS is enabled
+	if s.config.Postgres.TLS.Enabled {
+		// Load TLS certificate and key
+		cert, err := tls.LoadX509KeyPair(s.config.Postgres.TLS.CertFile, s.config.Postgres.TLS.KeyFile)
+		if err != nil {
+			return fmt.Errorf("failed to load TLS certificate: %w", err)
+		}
+
+		// Configure TLS
+		tlsConfig := &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MinVersion:   tls.VersionTLS12,
+		}
+
+		// Create TLS listener
+		s.listener, err = tls.Listen("tcp", s.listenAddr, tlsConfig)
+		if err != nil {
+			return fmt.Errorf("failed to listen on %s with TLS: %w", s.listenAddr, err)
+		}
+
+		s.logger.Info(fmt.Sprintf("Postgres proxy listening on %s (TLS enabled), forwarding to %s:%s", s.listenAddr, s.destinationHost, s.destinationPort))
+	} else {
+		// Create regular TCP listener
+		s.listener, err = net.Listen("tcp", s.listenAddr)
+		if err != nil {
+			return fmt.Errorf("failed to listen on %s: %w", s.listenAddr, err)
+		}
+
+		s.logger.Info(fmt.Sprintf("Postgres proxy listening on %s, forwarding to %s:%s", s.listenAddr, s.destinationHost, s.destinationPort))
+	}
 
 	go s.acceptLoop(ctx)
 
@@ -271,7 +297,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 
 	s.logger.Info(fmt.Sprintf("New connection from %s", clientConn.RemoteAddr()))
 
-	// Step 1: Read startup message from client
 	s.logger.Info(fmt.Sprintf("[%s] Reading startup message from client", clientConn.RemoteAddr()))
 	startupParams, err := readStartupMessage(clientConn)
 	if err != nil {
@@ -279,7 +304,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 		return
 	}
 
-	// Log all startup parameters
 	s.logger.Info(fmt.Sprintf("[%s] Startup message received - protocol_version: %s, user: %s, database: %s",
 		clientConn.RemoteAddr(),
 		startupParams["protocol_version"],
@@ -298,14 +322,12 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 		return
 	}
 
-	// Step 2: Send authentication request (cleartext password)
 	s.logger.Info(fmt.Sprintf("[%s] Requesting cleartext password authentication for user: %s", clientConn.RemoteAddr(), username))
 	if err := sendAuthRequest(clientConn); err != nil {
 		s.logger.Error(fmt.Sprintf("[%s] Failed to send auth request", clientConn.RemoteAddr()), err)
 		return
 	}
 
-	// Step 3: Read password from client
 	s.logger.Info(fmt.Sprintf("[%s] Waiting for password message", clientConn.RemoteAddr()))
 	password, err := readPasswordMessage(clientConn)
 	if err != nil {
@@ -314,7 +336,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Password message received", clientConn.RemoteAddr()))
 
-	// Step 4: Validate credentials
 	s.logger.Info(fmt.Sprintf("[%s] Looking up user: %s", clientConn.RemoteAddr(), username))
 	user, exists := s.config.GetUser(username)
 	if !exists {
@@ -332,14 +353,12 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Password validation successful for user: %s", clientConn.RemoteAddr(), username))
 
-	// Step 5: Authentication successful - create connection context
 	connCtx := &connContext{
 		username: username,
 		group:    user.Role,
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Authentication successful - user: %s, role: %s", clientConn.RemoteAddr(), username, user.Role))
 
-	// Step 6: Connect to backend using service account
 	s.logger.Info(fmt.Sprintf("[%s] Connecting to backend: %s:%s", clientConn.RemoteAddr(), s.destinationHost, s.destinationPort))
 	backendConn, err := net.Dial("tcp", net.JoinHostPort(s.destinationHost, s.destinationPort))
 	if err != nil {
@@ -350,7 +369,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	defer backendConn.Close()
 	s.logger.Info(fmt.Sprintf("[%s] Backend connection established", clientConn.RemoteAddr()))
 
-	// Step 7: Parse destination URL to get service account credentials
 	destURL, err := url.Parse(s.destinationURL)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("[%s] Failed to parse destination URL", clientConn.RemoteAddr()), err)
@@ -360,11 +378,10 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 
 	serviceUser := destURL.User.Username()
 	if serviceUser == "" {
-		serviceUser = "postgres" // default
+		serviceUser = "postgres"
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Using service account: %s for backend connection", clientConn.RemoteAddr(), serviceUser))
 
-	// Step 8: Build startup message for backend with service account
 	backendParams := make(map[string]string)
 	for k, v := range startupParams {
 		backendParams[k] = v
@@ -379,7 +396,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 		return
 	}
 
-	// Step 9: Handle backend authentication
 	s.logger.Info(fmt.Sprintf("[%s] Performing backend authentication", clientConn.RemoteAddr()))
 	if err := s.authenticateBackend(backendConn, destURL); err != nil {
 		s.logger.Error(fmt.Sprintf("[%s] Backend authentication failed", clientConn.RemoteAddr()), err)
@@ -388,14 +404,12 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 	}
 	s.logger.Info(fmt.Sprintf("[%s] Backend authentication completed successfully", clientConn.RemoteAddr()))
 
-	// Step 10: Send AuthenticationOk to client
 	s.logger.Info(fmt.Sprintf("[%s] Sending AuthenticationOk to client", clientConn.RemoteAddr()))
 	if err := sendAuthOk(clientConn); err != nil {
 		s.logger.Error(fmt.Sprintf("[%s] Failed to send AuthenticationOk", clientConn.RemoteAddr()), err)
 		return
 	}
 
-	// Step 11: Forward backend ready messages to client
 	s.logger.Info(fmt.Sprintf("[%s] Forwarding backend ready messages to client", clientConn.RemoteAddr()))
 	if err := s.forwardBackendReady(backendConn, clientConn); err != nil {
 		s.logger.Error(fmt.Sprintf("[%s] Failed to forward backend ready", clientConn.RemoteAddr()), err)
@@ -404,7 +418,6 @@ func (s *Server) handleConnection(ctx context.Context, clientConn net.Conn) {
 
 	s.logger.Info(fmt.Sprintf("[%s] Connection established, entering proxy mode", clientConn.RemoteAddr()))
 
-	// Step 12: Start normal bidirectional proxying
 	errChan := make(chan error, 2)
 
 	go func() {
@@ -442,7 +455,6 @@ func (s *Server) authenticateBackend(backendConn net.Conn, destURL *url.URL) err
 
 		s.logger.Info(fmt.Sprintf("Backend message type: %c (%d)", msgType, msgType))
 
-		// Read message length
 		lenBuf := make([]byte, 4)
 		if _, err := io.ReadFull(backendConn, lenBuf); err != nil {
 			return fmt.Errorf("failed to read backend message length: %w", err)
@@ -456,18 +468,17 @@ func (s *Server) authenticateBackend(backendConn net.Conn, destURL *url.URL) err
 		}
 
 		switch msgType {
-		case 'R': // Authentication request
+		case 'R':
 			if len(bodyBuf) >= 4 {
 				authType := binary.BigEndian.Uint32(bodyBuf[0:4])
 				s.logger.Info(fmt.Sprintf("Backend auth type: %d", authType))
 
 				switch authType {
-				case 0: // AuthenticationOk
+				case 0:
 					s.logger.Info("Backend authentication successful")
 					return nil
-				case 3: // AuthenticationCleartextPassword
+				case 3:
 					s.logger.Info("Backend requesting cleartext password")
-					// Send password message
 					passMsg := make([]byte, 1+4+len(password)+1)
 					passMsg[0] = 'p'
 					binary.BigEndian.PutUint32(passMsg[1:5], uint32(4+len(password)+1))
@@ -477,17 +488,17 @@ func (s *Server) authenticateBackend(backendConn net.Conn, destURL *url.URL) err
 						return fmt.Errorf("failed to send password to backend: %w", err)
 					}
 					s.logger.Info("Sent password to backend")
-				case 5: // AuthenticationMD5Password
+				case 5:
 					s.logger.Info("Backend requesting MD5 password (not implemented)")
 					return fmt.Errorf("MD5 authentication not supported")
-				case 10: // AuthenticationSASL (SCRAM-SHA-256)
+				case 10:
 					s.logger.Info("Backend requesting SASL authentication")
 					return fmt.Errorf("SASL authentication not supported - please configure PostgreSQL to use 'password' authentication method (set 'password_encryption = md5' or use trust/password auth in pg_hba.conf)")
 				default:
 					return fmt.Errorf("unsupported backend auth type: %d", authType)
 				}
 			}
-		case 'E': // Error
+		case 'E':
 			errMsg := string(bodyBuf)
 			s.logger.Error("Backend authentication error", fmt.Errorf("%s", errMsg))
 			return fmt.Errorf("backend authentication failed: %s", errMsg)
@@ -500,14 +511,12 @@ func (s *Server) authenticateBackend(backendConn net.Conn, destURL *url.URL) err
 // forwardBackendReady forwards backend ready messages to the client
 func (s *Server) forwardBackendReady(backendConn, clientConn net.Conn) error {
 	for {
-		// Read message type
 		typeBuf := make([]byte, 1)
 		if _, err := io.ReadFull(backendConn, typeBuf); err != nil {
 			return fmt.Errorf("failed to read backend ready message type: %w", err)
 		}
 		msgType := typeBuf[0]
 
-		// Read message length
 		lenBuf := make([]byte, 4)
 		if _, err := io.ReadFull(backendConn, lenBuf); err != nil {
 			return fmt.Errorf("failed to read backend ready message length: %w", err)
@@ -520,7 +529,6 @@ func (s *Server) forwardBackendReady(backendConn, clientConn net.Conn) error {
 			return fmt.Errorf("failed to read backend ready message body: %w", err)
 		}
 
-		// Forward to client
 		msg := make([]byte, 1+4+len(bodyBuf))
 		msg[0] = msgType
 		binary.BigEndian.PutUint32(msg[1:5], length)
@@ -532,7 +540,6 @@ func (s *Server) forwardBackendReady(backendConn, clientConn net.Conn) error {
 
 		s.logger.Info(fmt.Sprintf("Forwarded backend message type: %c", msgType))
 
-		// 'Z' is ReadyForQuery - signals end of startup phase
 		if msgType == 'Z' {
 			s.logger.Info("Backend ready for queries")
 			return nil
@@ -606,7 +613,6 @@ func (s *Server) checkPolicy(data []byte, clientConn net.Conn, connCtx *connCont
 
 	if len(result.Stmts) > 0 {
 		stmt := result.Stmts[0].Stmt
-
 		queryCtx := &policy.QueryContext{
 			Query:         query,
 			StatementType: getStatementType(stmt),
@@ -801,14 +807,12 @@ func extractColumns(stmt *pg_query.Node) []string {
 				}
 			}
 		}
-		// If no columns specified, it affects all columns
 		if len(columns) == 0 {
 			columns = []string{"*"}
 		}
 		return columns
 	}
 
-	// Handle UPDATE statements
 	if updateStmt := stmt.GetUpdateStmt(); updateStmt != nil {
 		for _, target := range updateStmt.TargetList {
 			if resTarget := target.GetResTarget(); resTarget != nil {
@@ -820,7 +824,6 @@ func extractColumns(stmt *pg_query.Node) []string {
 		return columns
 	}
 
-	// Handle DELETE statements - affects entire row
 	if deleteStmt := stmt.GetDeleteStmt(); deleteStmt != nil {
 		return []string{"*"}
 	}

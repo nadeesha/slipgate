@@ -20,8 +20,16 @@ type Config struct {
 
 // PostgresConfig holds postgres proxy configuration
 type PostgresConfig struct {
-	Listen      string `yaml:"listen"`
-	Destination string `yaml:"destination"`
+	Listen      string    `yaml:"listen"`
+	Destination string    `yaml:"destination"`
+	TLS         TLSConfig `yaml:"tls"`
+}
+
+// TLSConfig holds TLS/SSL configuration
+type TLSConfig struct {
+	Enabled  bool   `yaml:"enabled"`
+	CertFile string `yaml:"cert_file"`
+	KeyFile  string `yaml:"key_file"`
 }
 
 // PolicyConfig holds RBAC policy configuration

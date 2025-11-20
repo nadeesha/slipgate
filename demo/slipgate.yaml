@@ -2,7 +2,11 @@ mode: "development"
 
 postgres:
   listen: "localhost:5433"
-  destination: "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=disable"
+  destination: "postgresql://serviceuser:servicepass@localhost:5432/slipgate_db?sslmode=verify-full"
+  tls:
+    enabled: true
+    cert_file: "demo/certs/server.crt"
+    key_file: "demo/certs/server.key"
 
 policy:
   groups:

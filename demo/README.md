@@ -13,13 +13,21 @@ make dev-db-up
 2. Start the proxy with demo config:
 
 ```bash
+# With SSL (default)
 ./slipgate-proxy demo/slipgate.yaml
+
+# Without SSL
+./slipgate-proxy demo/slipgate-no-ssl.yaml
 ```
 
 3. Connect with one of the pre-configured demo users:
 
 ```bash
-psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
+# With SSL (default in demo config)
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=require"
+
+# Without SSL verification (self-signed cert)
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=require&sslrootcert=/dev/null"
 ```
 
 ## Demo Users
@@ -55,15 +63,17 @@ make dev-db-logs
 
 4. Connect using one of the pre-configured users:
 ```bash
-# Connect as alice (analyst)
-psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
+# Connect as alice (analyst) - with SSL
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=require"
 
-# Connect as bob (developer)
-psql "postgresql://bob:password123@localhost:5433/slipgate_db?sslmode=disable"
+# Connect as bob (developer) - with SSL
+psql "postgresql://bob:password123@localhost:5433/slipgate_db?sslmode=require"
 
-# Connect as charlie (readonly)
-psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=disable"
+# Connect as charlie (readonly) - with SSL
+psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=require"
 ```
+
+**Note:** The demo uses self-signed certificates. To bypass certificate verification, add `sslrootcert=/dev/null` to the connection string.
 
 ## Database Details
 
@@ -72,6 +82,53 @@ psql "postgresql://charlie:password123@localhost:5433/slipgate_db?sslmode=disabl
 - **Database**: slipgate_db
 - **Service Account**: serviceuser / servicepass
 - **Schema**: slipgate
+
+## SSL/TLS Configuration
+
+The demo includes two configuration files:
+- `slipgate.yaml` - SSL/TLS enabled (default)
+- `slipgate-no-ssl.yaml` - SSL/TLS disabled
+
+SSL/TLS provides encryption for client connections to the proxy (client → proxy on port 5433).
+
+### Certificates
+
+Self-signed certificates are located in `demo/certs/`:
+- `server.crt` - Server certificate
+- `server.key` - Private key
+
+To regenerate certificates:
+```bash
+cd demo/certs
+openssl req -x509 -newkey rsa:4096 -keyout server.key -out server.crt -days 365 -nodes -subj "/C=US/ST=Demo/L=Demo/O=Slipgate/CN=localhost"
+```
+
+### Connection Options
+
+For self-signed certificates, use one of these approaches:
+
+1. **Skip certificate verification** (easiest for demo):
+```bash
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=require&sslrootcert=/dev/null"
+```
+
+2. **Disable SSL** (modify `demo/slipgate.yaml`):
+```yaml
+postgres:
+  tls:
+    enabled: false
+```
+Then connect with:
+```bash
+psql "postgresql://alice:password123@localhost:5433/slipgate_db?sslmode=disable"
+```
+
+### SSL Modes
+
+- `sslmode=disable` - No SSL (requires SSL disabled in config)
+- `sslmode=require` - SSL required, no certificate verification
+- `sslmode=verify-ca` - SSL with CA verification
+- `sslmode=verify-full` - SSL with full certificate verification
 
 ## Adding More Users
 

@@ -1,5 +1,5 @@
 # Binaries
-styr-proxy
+slipgate-proxy
 *.exe
 *.exe~
 *.dll
@@ -13,7 +13,7 @@ styr-proxy
 go.work
 
 # Test artifacts
-styr.test.yaml
+slipgate.test.yaml
 *.log
 
 # IDE
